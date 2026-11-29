@@ -53,6 +53,39 @@ permissions. [Docker Engine security guidance](https://docs.docker.com/engine/in
 Hosted organization authorization, retention and deletion controls require
 separate release steps.
 
+## Check Linux installation permissions
+
+Run the preflight as the unprivileged service account that will run the subscription
+workflow, using its configured state directory and filesystem. It uses GNU
+Coreutils and runs independently of the Java build. [GNU file metadata reference](https://www.gnu.org/software/coreutils/manual/html_node/stat-invocation.html)
+
+```sh
+WORKBENCH_INSTALLATION_STATE_DIRECTORY=/srv/workbench/billing/state \
+  sh ./scripts/Check-InstallationStatePermissions.sh
+```
+
+`READY` means the service account owns the state directory, its mode is `0700`,
+and the account has read, write and search access. Every parent must be owned by
+root or the service account and closed to group and other writes. The preflight
+refuses root, missing or linked paths, and overlap with the checkout. It exits
+`1` with a fixed `NOT_READY` reason when a check fails. It reads filesystem
+metadata and reports no paths, records or credential values.
+
+| Reason | Check |
+| --- | --- |
+| `PRIVILEGED_IDENTITY` | Select the installation's unprivileged service account. |
+| `INVALID_STATE_PATH`, `STATE_OVERLAPS_CHECKOUT` | Use an existing absolute physical state path separate from the checkout. |
+| `STATE_OWNER_MISMATCH`, `STATE_MODE_NOT_0700`, `STATE_ACCESS_DENIED` | Verify ownership, private mode and effective access as the service account. |
+| `ANCESTOR_OWNER_MISMATCH`, `ANCESTOR_WRITABLE` | Verify the ownership and write permissions of the parent hierarchy. |
+| `*_UNAVAILABLE` | Check the local path and Coreutils availability, then rerun under the intended account. |
+
+The preflight covers the state root and its parent directories at the time of
+the check. Check the GitHub App key, consumer checkout, exports, backups, and
+Docker access separately during deployment. Linux CI runs the preflight and
+actual file reads and writes under two temporary numeric identities on a Linux
+filesystem. Each identity can use its own synthetic record, and the kernel
+denies reads and writes in the other directory.
+
 ## Verify the path boundary
 
 After building the backend, run `./scripts/Test-WorkbenchInstallationState.ps1`.

@@ -45,6 +45,9 @@ jobs:
       - name: Verify installation state separation
         shell: pwsh
         run: ./scripts/Test-WorkbenchInstallationState.ps1
+      - name: Verify Linux installation permissions
+        if: runner.os == 'Linux'
+        run: sudo sh ./scripts/Test-InstallationStatePermissions.sh
       - name: Verify versioned invoice Maven projects
         shell: pwsh
         run: |

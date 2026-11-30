@@ -619,8 +619,10 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    checks state ownership and the parent hierarchy, with an option to check
    GitHub App key storage. A synthetic two-account exercise checks actual
    filesystem access in both directions. A read-only [retention inventory](installation-state.md#inventory-retained-verification-and-publication-records)
-   reports verification and publication storage metadata. Checks for other
-   installation resources, retention policy and deletion remain release work.
+   reports verification and publication storage metadata. An [operator-selected age review](installation-state.md#review-records-against-a-retention-age)
+   surfaces older verification workspaces and preserves holds for incomplete scans,
+   incomplete records and publication history. Dependency checks, deletion and
+   checks for other installation resources remain release work.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.

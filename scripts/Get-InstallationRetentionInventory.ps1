@@ -1,6 +1,6 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param()
+param([ValidateRange(1, 2147483647)][int]$ReviewAfterDays)
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -9,6 +9,7 @@ if ($null -eq [Environment]::GetEnvironmentVariable('WORKBENCH_INSTALLATION_STAT
     throw 'Configure WORKBENCH_INSTALLATION_STATE_DIRECTORY before inventorying installation records.'
 }
 $state = Resolve-WorkbenchInstallationState -WorkbenchRoot $root
+$reviewRequested = $PSBoundParameters.ContainsKey('ReviewAfterDays')
 $script:remainingEntries = 100000
 $limitMessage = 'Installation retention inventory exceeded its scan limits.'
 
@@ -38,6 +39,9 @@ function Measure-RecordFiles([IO.DirectoryInfo]$Directory, [int]$Depth, [string[
                 $Totals.latestWriteUtc = $entry.LastWriteTimeUtc
             }
             if ($Depth -eq 0 -and $MarkerNames -ccontains $entry.Name) { $Totals.presentMarkers.Add($entry.Name) }
+            if ($reviewRequested -and $entry.Name.EndsWith('.pending', [StringComparison]::OrdinalIgnoreCase)) {
+                $Totals.pendingFileCount++
+            }
         }
     }
 }
@@ -67,20 +71,22 @@ function Read-RecordScope([string]$Name, [string]$IdPattern, [string[]]$MarkerNa
             $scope.coverage = 'PARTIAL'
             continue
         }
-        $totals = @{fileCount = 0; logicalBytes = 0L; latestWriteUtc = $null; excludedLinkedEntries = 0
+        $totals = @{fileCount = 0; logicalBytes = 0L; latestWriteUtc = $null; excludedLinkedEntries = 0; pendingFileCount = 0
             presentMarkers = [Collections.Generic.List[string]]::new()}
         Measure-RecordFiles $entry 0 $MarkerNames $totals
         if ($totals.excludedLinkedEntries) { $scope.coverage = 'PARTIAL' }
         $scope.observedFileCount += $totals.fileCount
         $scope.observedLogicalBytes += $totals.logicalBytes
-        $records.Add([ordered]@{
+        $record = [ordered]@{
             id = $entry.Name
             presentMarkers = @($MarkerNames | Where-Object { $totals.presentMarkers.Contains($_) })
             fileCount = $totals.fileCount
             logicalBytes = $totals.logicalBytes
             latestFileWriteUtc = if ($null -ne $totals.latestWriteUtc) { $totals.latestWriteUtc.ToString('o') }
             excludedLinkedEntries = $totals.excludedLinkedEntries
-        })
+        }
+        if ($reviewRequested) { $record.pendingFileCount = $totals.pendingFileCount }
+        $records.Add($record)
     }
     $scope.records = @($records | Sort-Object { $_.id } -CaseSensitive)
     return $scope
@@ -98,8 +104,35 @@ try {
     throw 'Installation retention inventory could not read filesystem metadata. Verify access and retry with writers idle.'
 }
 
-[ordered]@{
+$scannedAt = [DateTime]::UtcNow
+$report = [ordered]@{
     formatVersion = 1
-    scannedAtUtc = [DateTime]::UtcNow.ToString('o')
+    scannedAtUtc = $scannedAt.ToString('o')
     scopes = $scopes
-} | ConvertTo-Json -Depth 8
+}
+if ($reviewRequested) {
+    $report.reviewAfterDays = $ReviewAfterDays
+    $scanHasGaps = @($scopes | Where-Object { $_.coverage -cin @('PARTIAL', 'INVALID_STORE') }).Count -gt 0
+    foreach ($scope in $scopes) {
+        foreach ($record in $scope.records) {
+            $ageDays = if ($null -ne $record.latestFileWriteUtc) {
+                $lastWrite = [DateTime]::ParseExact($record.latestFileWriteUtc, 'o',
+                    [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)
+                [int][Math]::Floor(($scannedAt - $lastWrite).TotalDays)
+            }
+            $disposition = if ($scope.store -ceq 'repair-publications') { 'HOLD_PUBLICATION_HISTORY' }
+            elseif ($scanHasGaps) { 'HOLD_INVENTORY_GAP' }
+            elseif ($record.pendingFileCount -gt 0) { 'HOLD_PENDING_WRITE' }
+            elseif ($record.presentMarkers -cnotcontains 'spec.json' -or $record.presentMarkers -cnotcontains 'result.json') {
+                'HOLD_INCOMPLETE_VERIFICATION'
+            } elseif ($ageDays -lt 0) { 'HOLD_FUTURE_TIMESTAMP' }
+            elseif ($ageDays -ge $ReviewAfterDays) { 'REVIEW_AGE_REACHED' }
+            else { 'WITHIN_WINDOW' }
+            $record.retentionReview = [ordered]@{
+                ageDays = if ($null -ne $ageDays -and $ageDays -ge 0) { $ageDays }
+                disposition = $disposition
+            }
+        }
+    }
+}
+$report | ConvertTo-Json -Depth 8

@@ -18,8 +18,11 @@ function Assert-Inventory([bool]$Condition, [string]$Failure) {
     if (-not $Condition) { throw $Failure }
 }
 
-function Read-Inventory([string]$State) {
+function Read-Inventory([string]$State, [int]$ReviewAfterDays) {
     [Environment]::SetEnvironmentVariable($variable, $State)
+    if ($PSBoundParameters.ContainsKey('ReviewAfterDays')) {
+        return (& $inventory -ReviewAfterDays $ReviewAfterDays | ConvertFrom-Json)
+    }
     return (& $inventory | ConvertFrom-Json)
 }
 
@@ -42,6 +45,7 @@ try {
     catch { Assert-Inventory ($_.Exception.Message -like 'Configure WORKBENCH_INSTALLATION_STATE_DIRECTORY*') 'Missing configuration was accepted.' }
     $empty = Read-Inventory $alpha
     Assert-Inventory ($empty.scopes.Count -eq 2 -and @($empty.scopes | Where-Object coverage -ceq 'ABSENT').Count -eq 2) 'Empty store coverage differs.'
+    Assert-Inventory ($null -eq $empty.PSObject.Properties['reviewAfterDays']) 'Default inventory applied a retention age.'
     Assert-Inventory (@([IO.Directory]::EnumerateFileSystemEntries($alpha)).Count -eq 0) 'Inventory created store directories.'
 
     $older = [datetime]::new(2025, 1, 2, 3, 4, 5, [DateTimeKind]::Utc)
@@ -74,6 +78,8 @@ try {
     Assert-Inventory ($row.id -ceq $firstId -and $row.fileCount -eq 3 -and $row.logicalBytes -eq 24 -and
         ([datetime]$row.latestFileWriteUtc).ToUniversalTime() -eq $newer -and $row.excludedLinkedEntries -eq 1 -and
         ($row.presentMarkers -join ',') -ceq 'spec.json,result.json') 'Verification footprint or markers differ.'
+    Assert-Inventory ($null -eq $row.PSObject.Properties['retentionReview'] -and
+        $null -eq $row.PSObject.Properties['pendingFileCount']) 'Default inventory format changed.'
     $row = $verifications.records[1]
     Assert-Inventory ($row.id -ceq $secondId -and $row.logicalBytes -eq 7 -and @($row.presentMarkers).Count -eq 1 -and
         $row.presentMarkers[0] -ceq 'spec.json') 'Partial write became a result marker.'
@@ -88,12 +94,60 @@ try {
         $betaInventory.scopes[0].records[0].id -ceq $firstId -and $betaInventory.scopes[0].records[0].logicalBytes -eq 9 -and
         $betaInventory.scopes[1].coverage -ceq 'INVALID_STORE' -and $betaInventory.scopes[1].records.Count -eq 0) 'A second installation reused foreign data.'
 
+    $reviewState = Join-Path $temporary 'review'
+    $reviewCases = @(
+        @{ Disposition = 'REVIEW_AGE_REACHED'; Age = 30; HasResult = $true }
+        @{ Disposition = 'WITHIN_WINDOW'; Age = 29.5; HasResult = $true }
+        @{ Disposition = 'HOLD_INCOMPLETE_VERIFICATION'; Age = 60; HasResult = $false }
+        @{ Disposition = 'HOLD_PENDING_WRITE'; Age = 60; HasResult = $true; Pending = $true }
+        @{ Disposition = 'HOLD_FUTURE_TIMESTAMP'; Age = -2; HasResult = $true }
+    )
+    $now = [datetime]::UtcNow
+    for ($caseIndex = 0; $caseIndex -lt $reviewCases.Count; $caseIndex++) {
+        $case = $reviewCases[$caseIndex]
+        $case.id = 'verification-44444444-4444-4444-4444-{0:000000000000}' -f $caseIndex
+        $recordDirectory = Join-Path $reviewState ('verifications/' + $case.id)
+        [void][IO.Directory]::CreateDirectory($recordDirectory)
+        $modified = $now.AddDays(-$case.Age)
+        Write-Fixture (Join-Path $recordDirectory 'spec.json') '{}' $modified
+        if ($case.HasResult) { Write-Fixture (Join-Path $recordDirectory 'result.json') '{}' $modified }
+        if ($case.Pending) {
+            $nested = Join-Path $recordDirectory 'jobs'
+            [void][IO.Directory]::CreateDirectory($nested)
+            Write-Fixture (Join-Path $nested 'record.json.pending') 'synthetic' $modified
+        }
+    }
+    $history = Join-Path $reviewState "repair-publications/$publicationId"
+    [void][IO.Directory]::CreateDirectory($history)
+    $emptyId = 'verification-55555555-5555-5555-5555-555555555555'
+    [void][IO.Directory]::CreateDirectory((Join-Path $reviewState "verifications/$emptyId"))
+    Write-Fixture (Join-Path $history 'publication-started.json') '{}' $now.AddDays(-90)
+    $reviewInventory = Read-Inventory $reviewState -ReviewAfterDays 30
+    Assert-Inventory ($reviewInventory.reviewAfterDays -eq 30 -and $reviewInventory.scopes[0].coverage -ceq 'SCANNED') 'Retention review scope or cutoff differs.'
+    foreach ($case in $reviewCases) {
+        $row = $reviewInventory.scopes[0].records | Where-Object id -ceq $case.id
+        Assert-Inventory ($row.retentionReview.disposition -ceq $case.Disposition) ('Wrong review disposition for ' + $case.Disposition)
+    }
+    Assert-Inventory ($reviewInventory.scopes[0].records[0].retentionReview.ageDays -eq 30 -and
+        $reviewInventory.scopes[0].records[1].retentionReview.ageDays -eq 29 -and
+        $null -eq $reviewInventory.scopes[0].records[4].retentionReview.ageDays -and
+        $reviewInventory.scopes[0].records[3].pendingFileCount -eq 1) 'Age or pending-write observations differ.'
+    $emptyRow = $reviewInventory.scopes[0].records | Where-Object id -ceq $emptyId
+    Assert-Inventory ($emptyRow.retentionReview.disposition -ceq 'HOLD_INCOMPLETE_VERIFICATION' -and
+        $null -eq $emptyRow.retentionReview.ageDays) 'An empty verification acquired an age or a review recommendation.'
+    Assert-Inventory ($reviewInventory.scopes[1].records[0].retentionReview.disposition -ceq 'HOLD_PUBLICATION_HISTORY') 'Old publication history was surfaced for retention review.'
+    [void][IO.Directory]::CreateDirectory((Join-Path $reviewState 'repair-publications/unknown-operation'))
+    $partialReview = Read-Inventory $reviewState -ReviewAfterDays 30
+    Assert-Inventory (@($partialReview.scopes[0].records | Where-Object { $_.retentionReview.disposition -cne 'HOLD_INVENTORY_GAP' }).Count -eq 0) 'An incomplete publication scan did not hold verification review.'
+    try { & $inventory -ReviewAfterDays 0 | Out-Null; throw 'A zero-day cutoff was accepted.' }
+    catch { Assert-Inventory ($_.FullyQualifiedErrorId -like 'ParameterArgumentValidationError*') 'Wrong error for a zero-day cutoff.' }
+
     $deep = $other
     for ($depth = 0; $depth -lt 17; $depth++) { $deep = Join-Path $deep 'nested' }
     [void][IO.Directory]::CreateDirectory($deep)
     try { Read-Inventory $beta | Out-Null; throw 'Over-depth inventory was accepted.' }
     catch { Assert-Inventory ($_.Exception.Message -ceq 'Installation retention inventory exceeded its scan limits.') 'Wrong scan-limit failure.' }
-    Write-Output 'Installation retention inventory checked with isolated stores, metadata-only output and bounded traversal.'
+    Write-Output 'Installation retention inventory and age review checked with isolated stores and metadata-only output.'
 } finally {
     if ($null -eq $original) { [Environment]::SetEnvironmentVariable($variable, [NullString]::Value) }
     else { [Environment]::SetEnvironmentVariable($variable, $original) }

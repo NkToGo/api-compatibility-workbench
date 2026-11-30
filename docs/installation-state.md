@@ -133,8 +133,33 @@ only. Inaccessible or changing metadata can stop the report, as can exceeding
 
 The inventory reads filesystem metadata and emits JSON to stdout. Existing
 records, exports, backups and GitHub objects remain under their respective
-storage policies. Retention ages, dependency checks and deletion controls are
-separate release work.
+storage policies.
+
+### Review records against a retention age
+
+Supply a positive number of days to add an age review to the same report:
+
+```powershell
+./scripts/Get-InstallationRetentionInventory.ps1 -ReviewAfterDays 30
+```
+
+Age is the number of full 24-hour periods between the latest observed file
+write and `scannedAtUtc`. The cutoff is inclusive. The review also shows the
+observed count of `.pending` files. An ordinary inventory keeps its existing
+output format. Review dispositions are evaluated in this order:
+
+| Disposition | Meaning |
+| --- | --- |
+| `HOLD_PUBLICATION_HISTORY` | Preserve the publication journal for operation history and reconciliation. |
+| `HOLD_INVENTORY_GAP` | An invalid or partial store prevents age review of verification records. |
+| `HOLD_PENDING_WRITE` | A `.pending` file remains in the verification workspace. |
+| `HOLD_INCOMPLETE_VERIFICATION` | The observed workspace lacks a registration or result marker. |
+| `HOLD_FUTURE_TIMESTAMP` | The latest write is later than the scan time. Check the host clock and file metadata. |
+| `REVIEW_AGE_REACHED` | Both markers are present, and the observed age meets the selected cutoff. |
+| `WITHIN_WINDOW` | The observed age is below the cutoff. |
+
+These dispositions report review priority from filesystem metadata. Verification
+outcomes and dependencies need separate checks before a deletion decision.
 
 ## Verify the path boundary
 

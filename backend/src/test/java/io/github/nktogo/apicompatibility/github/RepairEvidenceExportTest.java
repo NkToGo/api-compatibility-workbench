@@ -89,8 +89,10 @@ class RepairEvidenceExportTest {
         var base = new RepairPublicationApproval.Tip("refs/heads/main", test.intent().selection().commitSha(), NOW.toString());
         var head = new RepairPublicationApproval.Tip("refs/heads/" + test.intent().headRef(), test.intent().headSha(), NOW.toString());
         var approval = new RepairPublicationApproval.Approval(1, "create-draft-repair-pull-request", test.intent().operationId(), identity,
-                new RepairPublicationApproval.ReviewedBranches(base, head, base), NOW.toString(), NOW.plusSeconds(1800).toString());
-        Files.writeString(directory.resolve("approval.json"), GitHubJson.JSON.toJson(approval));
+                new RepairPublicationApproval.ReviewedBranches(base, head, base), NOW.toString(), NOW.plusSeconds(1800).toString(), null);
+        var legacy = GitHubJson.JSON.toJsonTree(approval).getAsJsonObject();
+        legacy.remove("verification");
+        Files.writeString(directory.resolve("approval.json"), GitHubJson.JSON.toJson(legacy));
         Files.createFile(directory.resolve("approval.revoked"));
         var retained = directory.resolve("publication-response.json");
         byte[] before = Files.readAllBytes(retained);

@@ -80,7 +80,7 @@ public final class RepairEvidenceExport {
         var selection = new Selection(intent.selection().fullName(), intent.selection().repositoryId(), intent.operationId(),
                 verificationId, sourcePath, intent.baseRef(), intent.headRef(), intent.selection().commitSha(), intent.headSha());
         var historical = historical(intent, local);
-        var approval = local.state() == RepairCommitBinding.State.MATCHED ? readApproval(intent, local.bindingIdentity()) : null;
+        var approval = local.state() == RepairCommitBinding.State.MATCHED ? readApproval(intent, local) : null;
         var github = observe(intent, historical, observeGitHub, environment, transport);
         var report = new Report(1, clock.instant(), selection, verification(review), binding(local), approval, historical.summary(), github);
         byte[] bytes = (GitHubJson.JSON.toJson(report) + "\n").getBytes(StandardCharsets.UTF_8);
@@ -135,9 +135,9 @@ public final class RepairEvidenceExport {
         }
     }
 
-    private HistoricalApproval readApproval(Intent intent, String bindingIdentity) {
+    private HistoricalApproval readApproval(Intent intent, RepairCommitBinding.Report local) {
         try {
-            var recorded = approvals.recorded(intent, bindingIdentity);
+            var recorded = approvals.recorded(intent, local);
             var approval = recorded.approval();
             return new HistoricalApproval(recorded.state(), approval == null ? null : approval.issuedAt(),
                     approval == null ? null : approval.expiresAt());

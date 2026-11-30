@@ -621,8 +621,9 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    filesystem access in both directions. A read-only [retention inventory](installation-state.md#inventory-retained-verification-and-publication-records)
    reports verification and publication storage metadata. An [operator-selected age review](installation-state.md#review-records-against-a-retention-age)
    surfaces older verification workspaces and preserves holds for incomplete scans,
-   incomplete records and publication history. Dependency checks, deletion and
-   checks for other installation resources remain release work.
+   incomplete records and publication history. New [publication approvals](repair-publication-approval.md)
+   retain the exact verification ID and receipt digest. Dependency scanning,
+   deletion and checks for other installation resources remain release work.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.

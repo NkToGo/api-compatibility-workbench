@@ -1,9 +1,13 @@
 package io.github.nktogo.apicompatibility.github;
 
+import io.github.nktogo.apicompatibility.compatibility.RepairEvaluation;
 import io.github.nktogo.apicompatibility.runner.RepairCommitBinding;
+import io.github.nktogo.apicompatibility.runner.RepairVerification.SubscriptionRepairEvidence;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RepairPublicationApprovalTest {
     private static final String BINDING = "a".repeat(64), HEAD_SHA = "c".repeat(40);
+    private static final String VERIFICATION_ID = "verification-11111111-1111-1111-1111-111111111111";
+    private static final String RECEIPT_SHA = "b".repeat(64);
     private static final GitHubPullRequestLookup.Intent INTENT = new GitHubPullRequestLookup.Intent(1, 10, SELECTION,
             "b876052c-4c83-4d18-80a1-f9e2a35bcfa3", "main", HEAD_SHA);
     private static final String BASE_PATH = "/repos/sample-owner/billing/git/ref/heads/main";
@@ -31,9 +37,11 @@ class RepairPublicationApprovalTest {
     }
 
     private static RepairCommitBinding.Report local(String binding) {
+        var evidence = new SubscriptionRepairEvidence(VERIFICATION_ID, RECEIPT_SHA, "c".repeat(64), "d".repeat(64),
+                RepairEvaluation.Conclusion.ALL_OBSERVED_REGRESSIONS_FIXED);
         var proof = new RepairCommitBinding.Proof(1, GitHubPullRequestLookup.describe(INTENT),
-                "src/main/PeriodConsumer.java", null, TREE, "d".repeat(40), "e".repeat(40), "f".repeat(40));
-        return new RepairCommitBinding.Report(RepairCommitBinding.State.MATCHED, null, null, binding, proof);
+                "src/main/PeriodConsumer.java", evidence, TREE, "d".repeat(40), "e".repeat(40), "f".repeat(40));
+        return new RepairCommitBinding.Report(RepairCommitBinding.State.MATCHED, null, evidence, binding, proof);
     }
 
     private RepairPublicationApproval approvals(Fixture fixture) {
@@ -59,6 +67,9 @@ class RepairPublicationApprovalTest {
             var service = approvals(fixture);
             var accepted = service.approve(INTENT, local(BINDING), BINDING);
             assertEquals(RECORDED, accepted.state());
+            assertEquals(2, accepted.approval().formatVersion());
+            assertEquals(new RepairPublicationApproval.VerificationReference(VERIFICATION_ID, RECEIPT_SHA),
+                    accepted.approval().verification());
             assertEquals(BINDING, accepted.approval().bindingIdentity());
             assertEquals(NOW.plusSeconds(1800).toString(), accepted.approval().expiresAt());
             assertEquals(HEAD_SHA, accepted.approval().reviewedBranches().head().commitSha());
@@ -74,6 +85,49 @@ class RepairPublicationApprovalTest {
             assertEquals(16, fixture.requests.size());
             assertEquals(2, fixture.requests.stream().filter(r -> r.method().equals("POST") && r.path().equals(MINT)).count());
             assertTrue(fixture.requests.stream().allMatch(r -> r.method().equals("GET") || r.path().equals(MINT)));
+        }
+    }
+
+    @Test void reopensLegacyApprovalWithoutAddingAReferenceOrChangingItsBytes() throws Exception {
+        try (var fixture = new Fixture()) {
+            refs(fixture);
+            var service = approvals(fixture);
+            assertEquals(RECORDED, service.approve(INTENT, local(BINDING), BINDING).state());
+            var legacy = json(Files.readString(approvalFile()));
+            legacy.addProperty("formatVersion", 1);
+            legacy.remove("verification");
+            Files.writeString(approvalFile(), GitHubJson.JSON.toJson(legacy));
+            byte[] bytes = Files.readAllBytes(approvalFile());
+
+            var observed = service.recorded(INTENT, local(BINDING));
+            assertEquals(RECORDED, observed.state());
+            assertNull(observed.approval().verification());
+            assertEquals(APPLICABLE, service.check(INTENT, local(BINDING)).state());
+            assertArrayEquals(bytes, Files.readAllBytes(approvalFile()));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"verificationId", "receiptSha256", "missing"})
+    void refusesAnInconsistentVerificationReferenceBeforeReadingGitHub(String changedField) throws Exception {
+        try (var fixture = new Fixture()) {
+            refs(fixture);
+            var service = approvals(fixture);
+            assertEquals(RECORDED, service.approve(INTENT, local(BINDING), BINDING).state());
+            int count = fixture.requests.size();
+            var tampered = json(Files.readString(approvalFile()));
+            var reference = tampered.getAsJsonObject("verification");
+            switch (changedField) {
+                case "verificationId" -> reference.addProperty(changedField, "verification-22222222-2222-2222-2222-222222222222");
+                case "receiptSha256" -> reference.addProperty(changedField, "e".repeat(64));
+                case "missing" -> tampered.remove("verification");
+                default -> throw new AssertionError(changedField);
+            }
+            Files.writeString(approvalFile(), GitHubJson.JSON.toJson(tampered));
+
+            assertEquals(INVALID, service.recorded(INTENT, local(BINDING)).state());
+            assertEquals(INVALID, service.check(INTENT, local(BINDING)).state());
+            assertEquals(count, fixture.requests.size());
         }
     }
 

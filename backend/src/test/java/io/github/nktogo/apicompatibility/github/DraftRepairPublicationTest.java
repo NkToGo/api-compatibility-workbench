@@ -1,8 +1,10 @@
 package io.github.nktogo.apicompatibility.github;
 
 import com.google.gson.JsonObject;
+import io.github.nktogo.apicompatibility.compatibility.RepairEvaluation;
 import io.github.nktogo.apicompatibility.runner.LocalFileLease;
 import io.github.nktogo.apicompatibility.runner.RepairCommitBinding;
+import io.github.nktogo.apicompatibility.runner.RepairVerification.SubscriptionRepairEvidence;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,9 +37,11 @@ class DraftRepairPublicationTest {
     @BeforeAll static void key() throws Exception { GitHubRepositoryConnectionTest.keys(); }
 
     private static RepairCommitBinding.Report local(String binding) {
+        var evidence = new SubscriptionRepairEvidence("verification-11111111-1111-1111-1111-111111111111",
+                "b".repeat(64), "c".repeat(64), "d".repeat(64), RepairEvaluation.Conclusion.ALL_OBSERVED_REGRESSIONS_FIXED);
         var proof = new RepairCommitBinding.Proof(1, GitHubPullRequestLookup.describe(INTENT),
-                "src/main/PeriodConsumer.java", null, TREE, "d".repeat(40), "e".repeat(40), "f".repeat(40));
-        return new RepairCommitBinding.Report(RepairCommitBinding.State.MATCHED, null, null, binding, proof);
+                "src/main/PeriodConsumer.java", evidence, TREE, "d".repeat(40), "e".repeat(40), "f".repeat(40));
+        return new RepairCommitBinding.Report(RepairCommitBinding.State.MATCHED, null, evidence, binding, proof);
     }
 
     private static JsonObject branch(String name, String sha) {

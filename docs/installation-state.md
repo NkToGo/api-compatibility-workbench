@@ -161,6 +161,11 @@ output format. Review dispositions are evaluated in this order:
 These dispositions report review priority from filesystem metadata. Verification
 outcomes and dependencies need separate checks before a deletion decision.
 
+New [publication approvals](repair-publication-approval.md#record-an-approval)
+retain a verification ID and receipt digest for dependency review. Older
+approvals retain their original binding identity and require separate evidence
+to identify the referenced verification.
+
 ## Verify the path boundary
 
 After building the backend, run `./scripts/Test-WorkbenchInstallationState.ps1`.

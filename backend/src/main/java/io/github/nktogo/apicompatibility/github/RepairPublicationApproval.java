@@ -4,6 +4,7 @@ import io.github.nktogo.apicompatibility.github.GitHubPullRequestLookup.Intent;
 import io.github.nktogo.apicompatibility.runner.DurableExecution;
 import io.github.nktogo.apicompatibility.runner.LocalFileLease;
 import io.github.nktogo.apicompatibility.runner.RepairCommitBinding;
+import io.github.nktogo.apicompatibility.runner.RepairVerification.SubscriptionRepairEvidence;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -31,8 +32,16 @@ public final class RepairPublicationApproval {
     public enum State { RECORDED, APPLICABLE, ALREADY_RECORDED, BUSY, UNAVAILABLE, INVALID, EXPIRED, REVOKED, STALE, UNCONFIRMED }
     public record Tip(String ref, String commitSha, String observedAt) {}
     public record ReviewedBranches(Tip base, Tip head, Tip baseRecheck) {}
+    public record VerificationReference(String verificationId, String receiptSha256) {
+        public VerificationReference {
+            GitHubJson.require(verificationId != null
+                    && verificationId.matches("verification-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+                    && receiptSha256 != null && receiptSha256.matches("[0-9a-f]{64}"));
+        }
+    }
     public record Approval(int formatVersion, String permission, String operationId, String bindingIdentity,
-                           ReviewedBranches reviewedBranches, String issuedAt, String expiresAt) {}
+                           ReviewedBranches reviewedBranches, String issuedAt, String expiresAt,
+                           VerificationReference verification) {}
     public record Report(State state, String operationId, Approval approval, GitHubRepairRefs.Report branchCheck) {}
     private record Stored(State blocker, Approval approval) {}
 
@@ -66,8 +75,10 @@ public final class RepairPublicationApproval {
             Instant issued = clock.instant();
             if (!matches(reviewed, intent, started, issued))
                 return new Report(State.UNCONFIRMED, id, null, branches);
-            var approval = new Approval(1, PERMISSION, id, branches.bindingIdentity(), reviewed,
-                    issued.toString(), issued.plus(LIFETIME).toString());
+            var evidence = local.proof().verification();
+            var reference = new VerificationReference(evidence.verificationId(), evidence.receiptSha256());
+            var approval = new Approval(2, PERMISSION, id, branches.bindingIdentity(), reviewed,
+                    issued.toString(), issued.plus(LIFETIME).toString(), reference);
             byte[] bytes = (GitHubJson.JSON.toJson(approval) + "\n").getBytes(StandardCharsets.UTF_8);
             DurableExecution.publishMetadata(file, bytes);
             return new Report(State.RECORDED, id, approval, branches);
@@ -78,14 +89,17 @@ public final class RepairPublicationApproval {
         return check(intent, local, remote);
     }
 
-    Report recorded(Intent intent, String bindingIdentity) throws IOException {
+    Report recorded(Intent intent, RepairCommitBinding.Report local) throws IOException {
+        verifySelection(intent, local);
+        String bindingIdentity = local.bindingIdentity();
         String id = intent.operationId();
         var stored = read(operation(id), id);
         var approval = stored.approval();
         if (approval == null) return new Report(stored.blocker(), id, null, null);
         if (!bindingIdentity.equals(approval.bindingIdentity()))
             return new Report(State.STALE, id, null, null);
-        if (!matches(approval.reviewedBranches(), intent, Instant.MIN, Instant.parse(approval.issuedAt())))
+        if (!matchesVerification(approval, local.verification())
+                || !matches(approval.reviewedBranches(), intent, Instant.MIN, Instant.parse(approval.issuedAt())))
             return new Report(State.INVALID, id, null, null);
         return new Report(stored.blocker() == null ? State.RECORDED : stored.blocker(), id, approval, null);
     }
@@ -100,7 +114,8 @@ public final class RepairPublicationApproval {
         var approval = stored.approval();
         Instant started = clock.instant();
         if (approval.bindingIdentity().equals(local.bindingIdentity())
-                && !matches(approval.reviewedBranches(), intent, Instant.MIN, Instant.parse(approval.issuedAt())))
+                && (!matchesVerification(approval, local.verification())
+                    || !matches(approval.reviewedBranches(), intent, Instant.MIN, Instant.parse(approval.issuedAt()))))
             return new Report(State.INVALID, id, null, null);
         var branches = GitHubRepairRefs.checkReviewed(local, approval.bindingIdentity(), branchCheck);
         var after = read(directory, id);
@@ -141,7 +156,10 @@ public final class RepairPublicationApproval {
         try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
             var json = GitHubJson.parse(input.readNBytes(RECORD_LIMIT + 1), RECORD_LIMIT);
             var approval = GitHubJson.JSON.fromJson(json, Approval.class);
-            GitHubJson.require(json.equals(GitHubJson.JSON.toJsonTree(approval)) && approval.formatVersion() == 1
+            var canonical = GitHubJson.JSON.toJsonTree(approval).getAsJsonObject();
+            if (approval.formatVersion() == 1) canonical.remove("verification");
+            else GitHubJson.require(approval.formatVersion() == 2 && approval.verification() != null);
+            GitHubJson.require(json.equals(canonical)
                     && id.equals(approval.operationId()) && PERMISSION.equals(approval.permission())
                     && approval.bindingIdentity().matches("[0-9a-f]{64}"));
             Instant now = clock.instant(), issued = Instant.parse(approval.issuedAt()), expires = Instant.parse(approval.expiresAt());
@@ -153,6 +171,13 @@ public final class RepairPublicationApproval {
         } catch (RuntimeException invalid) {
             return new Stored(State.INVALID, null);
         }
+    }
+
+    private static boolean matchesVerification(Approval approval, SubscriptionRepairEvidence evidence) {
+        var reference = approval.verification();
+        return reference == null || (evidence != null
+                && reference.verificationId().equals(evidence.verificationId())
+                && reference.receiptSha256().equals(evidence.receiptSha256()));
     }
 
     private static State blockedState(GitHubRepairRefs.Report report) {

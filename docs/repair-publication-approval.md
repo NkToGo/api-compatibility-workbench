@@ -28,6 +28,12 @@ atomically records the approval, observed branches and expiry under
 Recording again for the same operation preserves the original record. Use a new
 publication intent for a new approval.
 
+New approvals use record format version 2. They retain the verification ID and
+receipt SHA-256 in `verification` alongside the exact `bindingIdentity`. The
+applicability check and offline evidence export compare that reference with the
+recomputed verification. Version 1 records keep their existing format and
+continue to resolve through their original binding digest.
+
 ## Check or revoke an approval
 
 ```powershell

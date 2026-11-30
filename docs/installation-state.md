@@ -108,6 +108,34 @@ two temporary identities and synthetic files to verify actual access. Each can
 use its own state and key, and the kernel denies reads and writes to the other's
 records and key files.
 
+## Inventory retained verification and publication records
+
+Set `WORKBENCH_INSTALLATION_STATE_DIRECTORY` to the installation you want to
+inspect and run `./scripts/Get-InstallationRetentionInventory.ps1`. The command
+requires the explicit installation setting and works with PowerShell 7 before
+building the backend. Run it while the installation is idle for a more consistent
+snapshot.
+
+The JSON report inventories UUID-shaped verification workspaces in
+`verifications` and operation workspaces in `repair-publications`. A verification
+workspace can contain different supported repair protocols. Each row shows the
+record ID, known marker filenames present at its root, observed file count,
+logical bytes and latest observed file write in UTC. Store totals sum the
+observed rows. File sizes are logical lengths, independent of disk allocation.
+Marker presence and file timestamps describe storage, while receipt validation
+and execution status come from the workflow's own commands.
+
+Coverage is `SCANNED`, `ABSENT`, `INVALID_STORE`, or `PARTIAL`. Linked stores
+are invalid. Linked entries and unexpected top-level entries are excluded and
+counted without exposing their paths. A partial total covers the observed entries
+only. Inaccessible or changing metadata can stop the report, as can exceeding
+100,000 entries or 16 levels of nested directories within a record.
+
+The inventory reads filesystem metadata and emits JSON to stdout. Existing
+records, exports, backups and GitHub objects remain under their respective
+storage policies. Retention ages, dependency checks and deletion controls are
+separate release work.
+
 ## Verify the path boundary
 
 After building the backend, run `./scripts/Test-WorkbenchInstallationState.ps1`.

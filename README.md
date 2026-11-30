@@ -91,6 +91,8 @@ The subscription commands accept a shared [installation state setting](docs/inst
 so verification, publication and export use the same operator-selected directory.
 Linux operators can check [state directory and GitHub App key permissions](docs/installation-state.md#check-linux-installation-permissions)
 before running that workflow.
+An [installation retention inventory](docs/installation-state.md#inventory-retained-verification-and-publication-records)
+reports the stored verification and publication records from filesystem metadata.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

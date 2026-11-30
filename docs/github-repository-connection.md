@@ -39,6 +39,9 @@ in a shell argument, repository, report, browser or worker:
 | `WORKBENCH_GITHUB_APP_ISSUER` | App client ID (preferred) or numeric app ID |
 | `WORKBENCH_GITHUB_APP_PRIVATE_KEY_FILE` | Path to the protected PEM file |
 
+Linux operators can check the key file and its parent directories with the
+[installation preflight](installation-state.md#include-the-github-app-key).
+
 The command does not load `.env` files or use a personal access token, browser
 session, Git credential helper or anonymous fallback. The key signs short-lived
 RS256 JWTs on the host; installation tokens remain in process memory and are

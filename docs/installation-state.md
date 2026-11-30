@@ -79,12 +79,34 @@ metadata and reports no paths, records or credential values.
 | `ANCESTOR_OWNER_MISMATCH`, `ANCESTOR_WRITABLE` | Verify the ownership and write permissions of the parent hierarchy. |
 | `*_UNAVAILABLE` | Check the local path and Coreutils availability, then rerun under the intended account. |
 
-The preflight covers the state root and its parent directories at the time of
-the check. Check the GitHub App key, consumer checkout, exports, backups, and
-Docker access separately during deployment. Linux CI runs the preflight and
-actual file reads and writes under two temporary numeric identities on a Linux
-filesystem. Each identity can use its own synthetic record, and the kernel
-denies reads and writes in the other directory.
+### Include the GitHub App key
+
+For a GitHub-connected installation, run the same preflight with
+`--github-app-key` under the service account:
+
+```sh
+WORKBENCH_INSTALLATION_STATE_DIRECTORY=/srv/workbench/billing/state \
+  WORKBENCH_GITHUB_APP_PRIVATE_KEY_FILE=/srv/workbench/billing/credentials/app.pem \
+  sh ./scripts/Check-InstallationStatePermissions.sh --github-app-key
+```
+
+The key must be a regular file at an absolute physical path outside the
+workbench checkout and state directory. It must belong to the service account,
+be readable by that account, have mode `0400` or `0600`, and have exactly one
+hard link. Its parents follow the same ownership and write-permission rules as
+the state directory. This layout keeps the key outside backups scoped to the
+state directory. [GitHub App key storage guidance](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps#storing-private-keys)
+
+Failures report `INVALID_KEY_PATH`, `KEY_OVERLAPS_CHECKOUT_OR_STATE`, a fixed
+`KEY_*` file or ancestor reason, or a state failure. The preflight checks key
+storage from metadata. The [GitHub connection probe](github-repository-connection.md)
+separately parses the key and confirms current installation access.
+
+The preflight is a point-in-time check. Consumer checkout, export and backup
+permissions and Docker access have separate deployment boundaries. Linux CI uses
+two temporary identities and synthetic files to verify actual access. Each can
+use its own state and key, and the kernel denies reads and writes to the other's
+records and key files.
 
 ## Verify the path boundary
 

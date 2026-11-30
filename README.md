@@ -89,7 +89,7 @@ The [Milestone 5 status](docs/milestone-5-status.md) records the verified
 handoffs and the completed subscription maintainer workflow on a synthetic case.
 The subscription commands accept a shared [installation state setting](docs/installation-state.md)
 so verification, publication and export use the same operator-selected directory.
-Linux operators can check [state directory permissions](docs/installation-state.md#check-linux-installation-permissions)
+Linux operators can check [state directory and GitHub App key permissions](docs/installation-state.md#check-linux-installation-permissions)
 before running that workflow.
 
 The case can also run inside a constrained Linux container, including consumer

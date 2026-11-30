@@ -616,9 +616,10 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    The subscription workflow now supports an [installation state directory](installation-state.md)
    bound across verification, approvals, publication, status and export. The
    commands reject conflicting paths. A [Linux permission preflight](installation-state.md#check-linux-installation-permissions)
-   checks state ownership and the parent hierarchy. A synthetic two-account
-   exercise checks actual filesystem access in both directions. Access checks
-   for additional installation resources, retention and deletion remain release work.
+   checks state ownership and the parent hierarchy, with an option to check
+   GitHub App key storage. A synthetic two-account exercise checks actual
+   filesystem access in both directions. Checks for other installation resources,
+   retention and deletion remain release work.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.

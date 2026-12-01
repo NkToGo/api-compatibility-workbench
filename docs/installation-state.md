@@ -223,6 +223,35 @@ are separate observations of idle state. Verification outcomes, associated
 artifacts, other retention dependencies and deletion decisions require separate
 checks.
 
+### Check one retained verification
+
+After building the backend, select an installation and a verification ID from
+the inventory. Run the check while the installation is idle:
+
+```powershell
+./scripts/Get-VerificationRetentionRecord.ps1 -VerificationId verification-11111111-1111-1111-1111-111111111111
+```
+
+The JSON report separates receipt integrity from the recorded execution
+outcome. `MATCHED` means the retained receipt identifies the selected
+verification and matches the bytes of its registration, registered inputs,
+recorded jobs and bound observations. The check supports customer-sources and
+subscription-period verification records. The report includes the receipt
+SHA-256 and the recorded status, authorization decision and finish time.
+A cancelled or interrupted result can have intact evidence.
+
+`MISSING` means the selected workspace was absent. `INCOMPLETE` means the
+workspace lacks a registration or result. `UNCONFIRMED` covers unreadable,
+unsupported, linked or inconsistent evidence, including artifacts exceeding
+the read limits. The check reads at most 512 flat artifacts per input or job
+directory, with a 1 MiB per-artifact maximum. These three dispositions omit
+an outcome and receipt digest.
+
+The check performs no execution, network calls or writes. It reports recorded
+outcomes and checks the evidence those outcomes reference. It does not
+recompute the assessment, authenticate authorship, check the full workspace,
+or authorize cleanup.
+
 ## Verify the path boundary
 
 After building the backend, run `./scripts/Test-WorkbenchInstallationState.ps1`.

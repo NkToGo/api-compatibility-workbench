@@ -220,23 +220,58 @@ public final class RepairVerification {
     public record RecordedOutcome(VerificationStatus status, String authorizationDecision, Instant finishedAt) {}
     record SubscriptionReview(SubscriptionRepairEvidence evidence, RecordedOutcome outcome, RepairEvaluation.Assessment assessment,
                               RepositoryInput repositoryInput) {}
+    record RetainedOutcome(String receiptSha256, RecordedOutcome outcome) {}
+
+    @FunctionalInterface
+    interface ArtifactInventory {
+        Map<String, String> read(Path directory) throws IOException;
+    }
 
     static JsonObject retained(Path directory) throws IOException { return loadRetained(directory).result(); }
 
     private static Retained loadRetained(Path directory) throws IOException {
+        return loadRetained(directory, CaseInputs::inventory);
+    }
+
+    private static Retained loadRetained(Path directory, ArtifactInventory inventory) throws IOException {
         byte[] receipt = recordBytes(directory.resolve("result.json"));
         var result = CaseInputs.object(receipt);
         byte[] registration = recordBytes(directory.resolve("spec.json"));
         CaseInputs.require(result.get("specSha256").getAsString().equals(CaseInputs.hash(registration)), "Verification registration changed");
         var spec = CaseInputs.object(registration);
-        var repositoryInput = verifyInputs(directory, spec);
-        CaseInputs.require(result.get("jobArtifacts").equals(CaseInputs.JSON.toJsonTree(CaseInputs.inventory(directory.resolve("jobs")))), "Verification evidence changed");
+        var repositoryInput = verifyInputs(directory, spec, inventory);
+        CaseInputs.require(result.get("jobArtifacts").equals(CaseInputs.JSON.toJsonTree(inventory.read(directory.resolve("jobs")))), "Verification evidence changed");
         byte[] observations = null;
         if (result.has("observationsSha256")) {
             observations = recordBytes(directory.resolve("observations.json"));
             CaseInputs.require(result.get("observationsSha256").getAsString().equals(CaseInputs.hash(observations)), "Observations changed");
         }
         return new Retained(result, spec, observations, CaseInputs.hash(receipt), repositoryInput);
+    }
+
+    static RetainedOutcome retainedOutcome(Path directory, String id, ArtifactInventory inventory) throws IOException {
+        var retained = loadRetained(directory, inventory);
+        var outcome = recordedOutcome(retained, id);
+        var spec = retained.spec();
+        // The original customer-sources registration predates explicit case and protocol fields.
+        CaseInputs.require(subscription(spec) || !spec.has("caseId") || CaseInputs.CASE_ID.equals(spec.get("caseId").getAsString()),
+                "Unsupported verification case");
+        CaseInputs.require(retained.observations() != null || (outcome.status() != VerificationStatus.COMPLETED
+                        && Files.notExists(directory.resolve("observations.json"), LinkOption.NOFOLLOW_LINKS)),
+                "Unbound or missing verification observations");
+        return new RetainedOutcome(retained.receiptSha256(), outcome);
+    }
+
+    private static RecordedOutcome recordedOutcome(Retained retained, String id) {
+        var result = retained.result();
+        var spec = retained.spec();
+        CaseInputs.require(id.equals(result.get("verificationId").getAsString()) && id.equals(spec.get("verificationId").getAsString())
+                && new JsonPrimitive(1).equals(result.get("formatVersion")) && new JsonPrimitive(1).equals(spec.get("formatVersion"))
+                && "host-recorded-synthetic-service-behavior".equals(result.get("authority").getAsString())
+                && spec.get("candidateId").equals(result.get("candidateId")), "Unexpected verification identity");
+        var status = VerificationStatus.valueOf(result.get("status").getAsString());
+        var authorization = ExecutionAuthorization.Decision.valueOf(result.get("authorizationDecision").getAsString());
+        return new RecordedOutcome(status, authorization.name(), Instant.parse(result.get("finishedAt").getAsString()));
     }
 
     static SubscriptionReview subscriptionRepairReview(Path state, String id) throws IOException {
@@ -249,14 +284,9 @@ public final class RepairVerification {
         var retained = loadRetained(directory);
         var result = retained.result();
         var spec = retained.spec();
-        CaseInputs.require(id.equals(result.get("verificationId").getAsString()) && id.equals(spec.get("verificationId").getAsString())
-                && new JsonPrimitive(1).equals(result.get("formatVersion")) && new JsonPrimitive(1).equals(spec.get("formatVersion"))
-                && "host-recorded-synthetic-service-behavior".equals(result.get("authority").getAsString())
-                && spec.get("candidateId").equals(result.get("candidateId")), "Unexpected verification identity");
-        var status = VerificationStatus.valueOf(result.get("status").getAsString());
-        var authorization = ExecutionAuthorization.Decision.valueOf(result.get("authorizationDecision").getAsString());
-        var outcome = new RecordedOutcome(status, authorization.name(), Instant.parse(result.get("finishedAt").getAsString()));
-        if (!subscription(spec) || status != VerificationStatus.COMPLETED || authorization != ExecutionAuthorization.Decision.ALLOWED) {
+        var outcome = recordedOutcome(retained, id);
+        if (!subscription(spec) || outcome.status() != VerificationStatus.COMPLETED
+                || !ExecutionAuthorization.Decision.ALLOWED.name().equals(outcome.authorizationDecision())) {
             return new SubscriptionReview(new SubscriptionRepairEvidence(id, retained.receiptSha256(), null, null, null),
                     outcome, null, retained.repositoryInput());
         }
@@ -315,7 +345,7 @@ public final class RepairVerification {
     private Path directory(String id) {
         return verificationDirectory(state.resolve("verifications"), id);
     }
-    private static Path verificationDirectory(Path root, String id) {
+    static Path verificationDirectory(Path root, String id) {
         CaseInputs.require(id != null && id.matches("verification-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "Invalid verification ID");
         return root.resolve(id);
     }
@@ -326,7 +356,11 @@ public final class RepairVerification {
     }
 
     private static RepositoryInput verifyInputs(Path directory, JsonObject spec) throws IOException {
-        CaseInputs.require(spec.get("inputs").equals(CaseInputs.JSON.toJsonTree(CaseInputs.inventory(directory.resolve("inputs")))), "Verification inputs changed");
+        return verifyInputs(directory, spec, CaseInputs::inventory);
+    }
+
+    private static RepositoryInput verifyInputs(Path directory, JsonObject spec, ArtifactInventory inventory) throws IOException {
+        CaseInputs.require(spec.get("inputs").equals(CaseInputs.JSON.toJsonTree(inventory.read(directory.resolve("inputs")))), "Verification inputs changed");
         boolean bound = SubscriptionRepositoryVerification.CANDIDATE_ID.equals(spec.get("candidateId").getAsString());
         CaseInputs.require(bound == spec.has("repositoryInput"), "Missing or unexpected repository input");
         if (!bound) return null;

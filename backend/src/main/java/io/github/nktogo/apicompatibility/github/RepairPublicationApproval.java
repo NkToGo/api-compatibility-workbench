@@ -148,6 +148,10 @@ public final class RepairPublicationApproval {
         return approval.equals(stored.approval()) ? null : State.INVALID;
     }
 
+    Approval retainedApproval(String id) throws IOException {
+        return read(operation(id), id).approval();
+    }
+
     private Stored read(Path directory, String id) throws IOException {
         Path file = directory.resolve("approval.json");
         if (!exists(file)) return new Stored(State.UNAVAILABLE, null);
@@ -234,7 +238,7 @@ public final class RepairPublicationApproval {
         checkDirectory(path);
     }
 
-    private static void checkDirectory(Path path) throws IOException {
+    static void checkDirectory(Path path) throws IOException {
         if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) || !path.toRealPath().equals(path.toRealPath(LinkOption.NOFOLLOW_LINKS)))
             throw new IOException("Unsafe approval directory");
     }

@@ -145,10 +145,26 @@ public final class DraftRepairPublication {
     }
 
     private static Attempt readAttempt(Path directory, Intent intent) throws IOException {
+        var attempt = readAttempt(directory);
+        GitHubJson.require(attempt == null || intent.equals(attempt.intent()));
+        return attempt;
+    }
+
+    static boolean hasConsistentRetainedJournal(Path directory, RepairPublicationApproval.Approval approval) throws IOException {
+        var attempt = readAttempt(directory);
+        if (attempt == null) return true;
+        if (!approval.operationId().equals(attempt.intent().operationId())
+                || !approval.bindingIdentity().equals(attempt.bindingIdentity())) return false;
+        retained(directory, attempt, null);
+        return true;
+    }
+
+    private static Attempt readAttempt(Path directory) throws IOException {
         var attempt = read(directory.resolve(STARTED), Attempt.class);
         if (attempt != null) {
-            GitHubJson.require(attempt.formatVersion() == 1 && intent.equals(attempt.intent())
-                    && attempt.bindingIdentity().matches("[0-9a-f]{64}") && attempt.requestSha256().equals(GitSourceObjects.sha256(request(intent))));
+            GitHubJson.require(attempt.formatVersion() == 1 && attempt.intent() != null
+                    && attempt.bindingIdentity().matches("[0-9a-f]{64}")
+                    && attempt.requestSha256().equals(GitSourceObjects.sha256(request(attempt.intent()))));
             Instant.parse(attempt.startedAt());
         } else {
             GitHubJson.require(!exists(directory.resolve(RESPONSE)) && !exists(directory.resolve(RECOVERED)));

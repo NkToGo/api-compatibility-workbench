@@ -166,6 +166,36 @@ retain a verification ID and receipt digest for dependency review. Older
 approvals retain their original binding identity and require separate evidence
 to identify the referenced verification.
 
+### Scan publication verification dependencies
+
+After building the backend, set `WORKBENCH_INSTALLATION_STATE_DIRECTORY`
+and run the scan while the installation is idle:
+
+```powershell
+./scripts/Get-PublicationRetentionDependencies.ps1
+```
+
+The JSON report lists retained publication operation IDs, verification IDs
+where known, and a resolution for each journal. `REFERENCED` means a
+version-2 approval names a receipt in this installation and its identity
+and exact bytes match the approval. Expiry and revocation leave the historical
+reference intact.
+
+`LEGACY_APPROVAL` leaves the dependency unresolved. The report flags
+unavailable approvals, pending or inconsistent journals, and missing,
+mismatched or unreadable receipts. A known verification ID remains visible
+when the journal or receipt cannot be confirmed. `ABSENT` means the
+publication store is missing, `INVALID_STORE` means it could not be opened
+as a physical directory, and `PARTIAL` counts excluded entries.
+`SCANNED` means all top-level entries were included and can still contain
+unresolved journals. A traversal error or the 10,000-entry limit stops the
+command with an error.
+
+The command reads local records without credentials or network calls and
+leaves the state untouched. It checks the retained link to the result receipt.
+Verification outcome, associated artifacts, other retention dependencies and
+deletion decisions require separate checks.
+
 ## Verify the path boundary
 
 After building the backend, run `./scripts/Test-WorkbenchInstallationState.ps1`.

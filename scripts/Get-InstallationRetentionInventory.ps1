@@ -1,15 +1,21 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([ValidateRange(1, 2147483647)][int]$ReviewAfterDays)
+param(
+    [ValidateRange(1, 2147483647)][int]$ReviewAfterDays,
+    [switch]$CheckPublicationDependencies
+)
 
 $ErrorActionPreference = 'Stop'
+$reviewRequested = $PSBoundParameters.ContainsKey('ReviewAfterDays')
+if ($CheckPublicationDependencies -and -not $reviewRequested) {
+    throw 'Checking publication dependencies requires ReviewAfterDays.'
+}
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . (Join-Path $PSScriptRoot 'WorkbenchInstallationState.ps1')
 if ($null -eq [Environment]::GetEnvironmentVariable('WORKBENCH_INSTALLATION_STATE_DIRECTORY')) {
     throw 'Configure WORKBENCH_INSTALLATION_STATE_DIRECTORY before inventorying installation records.'
 }
 $state = Resolve-WorkbenchInstallationState -WorkbenchRoot $root
-$reviewRequested = $PSBoundParameters.ContainsKey('ReviewAfterDays')
 $script:remainingEntries = 100000
 $limitMessage = 'Installation retention inventory exceeded its scan limits.'
 
@@ -113,6 +119,36 @@ $report = [ordered]@{
 if ($reviewRequested) {
     $report.reviewAfterDays = $ReviewAfterDays
     $scanHasGaps = @($scopes | Where-Object { $_.coverage -cin @('PARTIAL', 'INVALID_STORE') }).Count -gt 0
+    $dependencyGap = $false
+    $references = @{}
+    if ($CheckPublicationDependencies) {
+        $scan = & (Join-Path $PSScriptRoot 'Get-PublicationRetentionDependencies.ps1') | ConvertFrom-Json
+        if ($scan.formatVersion -ne 1) { throw 'Unsupported publication dependency report format.' }
+        $verificationScope, $publicationScope = $scopes
+        $inventoryMatches = $publicationScope.coverage -ceq $scan.coverage -and
+            ($publicationScope.records.id -join ',') -ceq ($scan.dependencies.operationId -join ',')
+        $observedReceipts = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($record in $verificationScope.records) {
+            if ($record.presentMarkers -ccontains 'result.json') { [void]$observedReceipts.Add($record.id) }
+        }
+        $dependencyGap = -not $inventoryMatches -or $scan.coverage -cnotin @('SCANNED', 'ABSENT')
+        foreach ($dependency in $scan.dependencies) {
+            if ($dependency.resolution -cne 'REFERENCED' -or -not $observedReceipts.Contains($dependency.verificationId)) {
+                $dependencyGap = $true
+            }
+            if ($null -ne $dependency.verificationId) {
+                if (-not $references.ContainsKey($dependency.verificationId)) {
+                    $references[$dependency.verificationId] = [Collections.Generic.List[string]]::new()
+                }
+                $references[$dependency.verificationId].Add($dependency.operationId)
+            }
+        }
+        $report.publicationDependencyReview = [ordered]@{
+            inventoryMatches = $inventoryMatches
+            complete = -not ($scanHasGaps -or $dependencyGap)
+            scan = $scan
+        }
+    }
     foreach ($scope in $scopes) {
         foreach ($record in $scope.records) {
             $ageDays = if ($null -ne $record.latestFileWriteUtc) {
@@ -122,6 +158,8 @@ if ($reviewRequested) {
             }
             $disposition = if ($scope.store -ceq 'repair-publications') { 'HOLD_PUBLICATION_HISTORY' }
             elseif ($scanHasGaps) { 'HOLD_INVENTORY_GAP' }
+            elseif ($references.ContainsKey($record.id)) { 'HOLD_PUBLICATION_REFERENCE' }
+            elseif ($dependencyGap) { 'HOLD_PUBLICATION_DEPENDENCY_GAP' }
             elseif ($record.pendingFileCount -gt 0) { 'HOLD_PENDING_WRITE' }
             elseif ($record.presentMarkers -cnotcontains 'spec.json' -or $record.presentMarkers -cnotcontains 'result.json') {
                 'HOLD_INCOMPLETE_VERIFICATION'
@@ -131,6 +169,9 @@ if ($reviewRequested) {
             $record.retentionReview = [ordered]@{
                 ageDays = if ($null -ne $ageDays -and $ageDays -ge 0) { $ageDays }
                 disposition = $disposition
+            }
+            if ($CheckPublicationDependencies -and $scope.store -ceq 'verifications') {
+                $record.retentionReview.publicationOperationIds = @($references[$record.id] | Where-Object { $null -ne $_ })
             }
         }
     }

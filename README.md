@@ -93,7 +93,7 @@ Linux operators can check [state directory and GitHub App key permissions](docs/
 before running that workflow.
 An [installation retention inventory](docs/installation-state.md#inventory-retained-verification-and-publication-records)
 reports the stored verification and publication records from filesystem metadata,
-with an optional age review for verification workspaces.
+with optional checks for verification age and [publication dependencies](docs/installation-state.md#include-publication-dependencies-in-the-age-review).
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

@@ -193,8 +193,35 @@ command with an error.
 
 The command reads local records without credentials or network calls and
 leaves the state untouched. It checks the retained link to the result receipt.
-Verification outcome, associated artifacts, other retention dependencies and
-deletion decisions require separate checks.
+
+### Include publication dependencies in the age review
+
+After building the backend, run the combined review while all installation
+writers are idle:
+
+```powershell
+./scripts/Get-InstallationRetentionInventory.ps1 -ReviewAfterDays 30 -CheckPublicationDependencies
+```
+
+The report includes the dependency scan in `publicationDependencyReview.scan`.
+`inventoryMatches` records whether the scans agree on publication store coverage
+and the observed operation IDs. `complete` also requires covered inventory stores
+and a confirmed receipt for every observed publication operation. An absent
+publication store with no operations is valid when both scans observe it.
+
+Verification rows list any publication operation IDs that name them. When the
+inventory has coverage, `HOLD_PUBLICATION_REFERENCE` applies to named
+verifications, including ones whose receipt could not be confirmed.
+`HOLD_PUBLICATION_DEPENDENCY_GAP` applies to the remaining verifications when
+publication scans disagree or any journal dependency is unresolved. The
+publication history and inventory coverage holds still take precedence. With
+complete coverage, unreferenced verification rows follow the usual age rules.
+A scanner error stops the combined command.
+
+This is a read-only review of age and local publication references. The scans
+are separate observations of idle state. Verification outcomes, associated
+artifacts, other retention dependencies and deletion decisions require separate
+checks.
 
 ## Verify the path boundary
 

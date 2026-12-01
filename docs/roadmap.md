@@ -623,8 +623,10 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    surfaces older verification workspaces and preserves holds for incomplete scans,
    incomplete records and publication history. New [publication approvals](repair-publication-approval.md)
    retain the exact verification ID and receipt digest. A [publication dependency scan](installation-state.md#scan-publication-verification-dependencies)
-   checks those references offline and identifies unresolved journals. Deletion
-   and checks for other installation resources remain release work.
+   checks those references offline and identifies unresolved journals. The
+   [combined age review](installation-state.md#include-publication-dependencies-in-the-age-review)
+   holds linked verifications and surfaces gaps before age-based review.
+   Deletion and checks for other installation resources remain release work.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.

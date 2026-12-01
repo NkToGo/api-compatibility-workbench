@@ -51,6 +51,9 @@ jobs:
       - name: Verify installation state separation
         shell: pwsh
         run: ./scripts/Test-WorkbenchInstallationState.ps1
+      - name: Verify publication-aware retention review
+        shell: pwsh
+        run: ./scripts/Test-PublicationRetentionReview.ps1
       - name: Verify versioned invoice Maven projects
         shell: pwsh
         run: |

@@ -627,8 +627,10 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    [combined age review](installation-state.md#include-publication-dependencies-in-the-age-review)
    holds linked verifications and surfaces gaps before age-based review.
    A [selected verification check](installation-state.md#check-one-retained-verification)
-   separates recorded outcomes from receipt and artifact integrity. Deletion
-   and checks for other installation resources remain release work.
+   separates recorded outcomes from receipt and artifact integrity. The
+   [selected retention review](installation-state.md#review-a-selected-verification-for-retention)
+   brings these findings together and identifies remaining dependency review.
+   Deletion and checks for other installation resources remain release work.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.

@@ -252,6 +252,35 @@ outcomes and checks the evidence those outcomes reference. It does not
 recompute the assessment, authenticate authorship, check the full workspace,
 or authorize cleanup.
 
+### Review a selected verification for retention
+
+After building the backend, use the same installation setting and select an ID
+and age cutoff:
+
+```powershell
+./scripts/Get-VerificationRetentionReview.ps1 -VerificationId verification-11111111-1111-1111-1111-111111111111 -ReviewAfterDays 30
+```
+
+The JSON report includes the age and publication review for the selected row,
+publication scan completeness, and the record integrity check with its recorded
+outcome. Existing age and publication holds take precedence. When a record
+reaches the age cutoff, these dispositions describe the next review:
+
+| Disposition | Meaning |
+| --- | --- |
+| `HOLD_VERIFICATION_INTEGRITY` | The verification receipt or its referenced evidence could not be confirmed. |
+| `HOLD_RECORDED_OUTCOME` | The recorded outcome needs separate review, for example after an interruption. |
+| `REVIEW_REMAINING_DEPENDENCIES` | The age cutoff is met, local publication dependencies are clear for this ID, and the receipt matches a recorded authorized completion. Other references still require review. |
+
+`MISSING` means both commands observed the selected workspace was absent under
+covered verification inventory. `HOLD_INVENTORY_GAP` also applies when the
+commands disagree on whether the selected workspace exists. A scan error
+stops the review.
+
+The command reads two observations of idle installation state and leaves all
+records untouched. It reports no compatibility conclusion and grants no
+permission to move or delete records.
+
 ## Verify the path boundary
 
 After building the backend, run `./scripts/Test-WorkbenchInstallationState.ps1`.

@@ -7,9 +7,12 @@ $variable = 'WORKBENCH_INSTALLATION_STATE_DIRECTORY'
 $original = [Environment]::GetEnvironmentVariable($variable)
 $temporary = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('acw-publication-review-' + [Guid]::NewGuid().ToString('N'))))
 $inventory = Join-Path $PSScriptRoot 'Get-InstallationRetentionInventory.ps1'
+$selectedReview = Join-Path $PSScriptRoot 'Get-VerificationRetentionReview.ps1'
 $referenced = 'verification-11111111-1111-1111-1111-111111111111'
 $unreferenced = 'verification-22222222-2222-2222-2222-222222222222'
 $recent = 'verification-33333333-3333-3333-3333-333333333333'
+$interrupted = 'verification-44444444-4444-4444-4444-444444444444'
+$missing = 'verification-55555555-5555-5555-5555-555555555555'
 $firstOperation = '41111111-1111-1111-1111-111111111111'
 $secondOperation = '42222222-2222-2222-2222-222222222222'
 $legacyOperation = '43333333-3333-3333-3333-333333333333'
@@ -26,15 +29,39 @@ function Read-Disposition($Report, [string]$VerificationId) {
     return ($Report.scopes[0].records | Where-Object id -CEQ $VerificationId).retentionReview.disposition
 }
 
-function Write-Verification([string]$Id, [datetime]$Modified) {
+function Read-SelectedReview([string]$Id) {
+    return (& $selectedReview -VerificationId $Id -ReviewAfterDays 30 | ConvertFrom-Json)
+}
+
+function Write-Verification([string]$Id, [datetime]$Modified, [string]$Status = 'COMPLETED') {
     $directory = Join-Path $temporary "verifications/$Id"
-    [void][IO.Directory]::CreateDirectory($directory)
-    foreach ($name in @('spec.json', 'result.json')) {
-        $file = Join-Path $directory $name
-        $content = [ordered]@{ formatVersion = 1; verificationId = $Id } | ConvertTo-Json -Compress
-        [IO.File]::WriteAllText($file, $content)
-        [IO.File]::SetLastWriteTimeUtc($file, $Modified)
+    foreach ($name in @('inputs', 'jobs')) {
+        [void][IO.Directory]::CreateDirectory((Join-Path $directory $name))
     }
+    $spec = Join-Path $directory 'spec.json'
+    $registration = [ordered]@{ formatVersion = 1; verificationId = $Id; candidateId = 'retention-fixture'; inputs = @{} }
+    [IO.File]::WriteAllText($spec, ($registration | ConvertTo-Json -Compress))
+    $receipt = [ordered]@{
+        formatVersion = 1
+        verificationId = $Id
+        candidateId = 'retention-fixture'
+        status = $Status
+        authority = 'host-recorded-synthetic-service-behavior'
+        finishedAt = $Modified.ToString('o')
+        authorizationDecision = 'ALLOWED'
+        specSha256 = (Get-FileHash -LiteralPath $spec).Hash.ToLowerInvariant()
+        jobArtifacts = @{}
+    }
+    if ($Status -ceq 'COMPLETED') {
+        $observations = Join-Path $directory 'observations.json'
+        [IO.File]::WriteAllText($observations, '{"baseline":[],"target":[],"candidate":[]}')
+        [IO.File]::SetLastWriteTimeUtc($observations, $Modified)
+        $receipt.observationsSha256 = (Get-FileHash -LiteralPath $observations).Hash.ToLowerInvariant()
+    }
+    $resultFile = Join-Path $directory 'result.json'
+    [IO.File]::WriteAllText($resultFile, ($receipt | ConvertTo-Json -Compress))
+    [IO.File]::SetLastWriteTimeUtc($spec, $Modified)
+    [IO.File]::SetLastWriteTimeUtc($resultFile, $Modified)
 }
 
 function Write-Approval([string]$Operation, [int]$Version, [string]$ReceiptDigest) {
@@ -61,6 +88,7 @@ try {
     Write-Verification $referenced $old
     Write-Verification $unreferenced $old
     Write-Verification $recent ([datetime]::UtcNow.AddDays(-1))
+    Write-Verification $interrupted $old 'INTERRUPTED'
     [Environment]::SetEnvironmentVariable($variable, $temporary)
     $rejected = $false
     try { & $inventory -CheckPublicationDependencies | Out-Null }
@@ -84,11 +112,31 @@ try {
         $referenceReview.disposition -ceq 'HOLD_PUBLICATION_REFERENCE') 'Exact publication references did not protect the verification.'
     Assert-Review ((Read-Disposition $report $unreferenced) -ceq 'REVIEW_AGE_REACHED' -and
         (Read-Disposition $report $recent) -ceq 'WITHIN_WINDOW') 'An unrelated verification changed disposition.'
+    $selected = Read-SelectedReview $unreferenced
+    $selectedDigest = (Get-FileHash -LiteralPath (Join-Path $temporary "verifications/$unreferenced/result.json")).Hash.ToLowerInvariant()
+    Assert-Review ($selected.disposition -ceq 'REVIEW_REMAINING_DEPENDENCIES' -and
+        $selected.ageReview.disposition -ceq 'REVIEW_AGE_REACHED' -and
+        $selected.publicationDependenciesComplete -and $selected.record.integrity -ceq 'MATCHED' -and
+        $selected.record.receiptSha256 -ceq $selectedDigest) 'The selected review did not identify the exact receipt.'
+    Assert-Review ((Read-SelectedReview $referenced).disposition -ceq 'HOLD_PUBLICATION_REFERENCE' -and
+        (Read-SelectedReview $recent).disposition -ceq 'WITHIN_WINDOW' -and
+        (Read-SelectedReview $missing).disposition -ceq 'MISSING') 'The selected review lost an age, publication or missing-record state.'
+    $stopped = Read-SelectedReview $interrupted
+    Assert-Review ($stopped.disposition -ceq 'HOLD_RECORDED_OUTCOME' -and $stopped.record.integrity -ceq 'MATCHED' -and
+        $stopped.record.outcome.status -ceq 'INTERRUPTED') 'The selected review lost an intact interrupted outcome.'
     $after = Get-ChildItem -LiteralPath $temporary -Recurse -File | Sort-Object FullName | Get-FileHash
     Assert-Review (-not (Compare-Object $before $after -Property Hash,Path)) 'Review changed a retained record.'
     $ageOnly = & $inventory -ReviewAfterDays 30 | ConvertFrom-Json
     Assert-Review ($null -eq $ageOnly.PSObject.Properties['publicationDependencyReview'] -and
         (Read-Disposition $ageOnly $referenced) -ceq 'REVIEW_AGE_REACHED') 'The opt-in changed the age-only report.'
+
+    $observationFile = Join-Path $temporary "verifications/$unreferenced/observations.json"
+    [IO.File]::AppendAllText($observationFile, ' ')
+    [IO.File]::SetLastWriteTimeUtc($observationFile, $old)
+    $damaged = Read-SelectedReview $unreferenced
+    Assert-Review ($damaged.ageReview.disposition -ceq 'REVIEW_AGE_REACHED' -and
+        $damaged.disposition -ceq 'HOLD_VERIFICATION_INTEGRITY' -and $damaged.record.integrity -ceq 'UNCONFIRMED') 'Damaged evidence passed review.'
+    Write-Verification $unreferenced $old
 
     [IO.File]::AppendAllText($receipt, ' ')
     $report = Read-Review
@@ -103,13 +151,15 @@ try {
     Assert-Review (-not $report.publicationDependencyReview.complete -and
         $report.publicationDependencyReview.scan.dependencies[2].resolution -ceq 'LEGACY_APPROVAL' -and
         (Read-Disposition $report $unreferenced) -ceq 'HOLD_PUBLICATION_DEPENDENCY_GAP') 'An unknown legacy reference lost its hold.'
+    Assert-Review ((Read-SelectedReview $unreferenced).disposition -ceq 'HOLD_PUBLICATION_DEPENDENCY_GAP') 'The selected review ignored an unresolved publication.'
 
     [void][IO.Directory]::CreateDirectory((Join-Path $temporary 'repair-publications/unknown-entry'))
     $report = Read-Review
     Assert-Review (-not $report.publicationDependencyReview.complete -and
         $report.publicationDependencyReview.scan.coverage -ceq 'PARTIAL' -and
         (Read-Disposition $report $unreferenced) -ceq 'HOLD_INVENTORY_GAP') 'A partial inventory produced a review candidate.'
-    'Publication-aware retention review verified against isolated local records.'
+    Assert-Review ((Read-SelectedReview $unreferenced).disposition -ceq 'HOLD_INVENTORY_GAP') 'The selected review ignored inventory coverage.'
+    'Publication-aware inventory and selected retention review verified against isolated local records.'
 } finally {
     if ($null -eq $original) { [Environment]::SetEnvironmentVariable($variable, [NullString]::Value) }
     else { [Environment]::SetEnvironmentVariable($variable, $original) }

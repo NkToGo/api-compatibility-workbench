@@ -34,6 +34,14 @@ public final class VerificationWorkspaceSnapshot {
             ConsumerTasks.directory(state);
             if (Files.notExists(store, LinkOption.NOFOLLOW_LINKS)) return unavailable(verificationId, Status.MISSING);
             ConsumerTasks.directory(store);
+            return captureWorkspace(state, workspace, verificationId);
+        } catch (RuntimeException invalid) {
+            return unavailable(verificationId, Status.UNCONFIRMED);
+        }
+    }
+
+    static Snapshot captureWorkspace(Path state, Path workspace, String verificationId) {
+        try {
             if (Files.notExists(workspace, LinkOption.NOFOLLOW_LINKS)) return unavailable(verificationId, Status.MISSING);
             ConsumerTasks.directory(workspace);
             if (Files.notExists(workspace.resolve("result.json"), LinkOption.NOFOLLOW_LINKS))
@@ -90,7 +98,11 @@ public final class VerificationWorkspaceSnapshot {
                     && !entry.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".pending"),
                     "Unsupported or pending verification workspace entry");
             var parts = new ArrayList<String>();
-            for (Path part : relative) parts.add(part.toString());
+            for (Path part : relative) {
+                String name = part.toString();
+                CaseInputs.require(part.equals(part.getFileSystem().getPath(name)), "Unrepresentable verification workspace entry");
+                parts.add(name);
+            }
             return String.join("/", parts);
         }
     }

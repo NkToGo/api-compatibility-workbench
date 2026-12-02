@@ -100,6 +100,8 @@ A [selected retention review](docs/installation-state.md#review-a-selected-verif
 combines those observations with age, publication and local workflow dependencies.
 A [verification cleanup preview](docs/installation-state.md#preview-cleanup-for-one-verification-workspace)
 identifies the exact workspace covered by that review.
+[Verification quarantine](docs/installation-state.md#quarantine-or-restore-a-reviewed-verification)
+can move a reviewed workspace out of active use and restore it from the same installation.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

@@ -341,6 +341,41 @@ local checks. Exports, archives, other installations and any additional referenc
 still need review. The digest identifies the preview and grants no permission
 to move or delete data.
 
+### Quarantine or restore a reviewed verification
+
+Quarantine temporarily takes one verification out of the active store and keeps
+its files on the same filesystem. With all installation writers idle, review
+the current cleanup preview and any external references or obligations outside
+the local scan. Then quote the exact preview digest and age cutoff:
+
+```powershell
+./scripts/Set-VerificationQuarantine.ps1 -VerificationId $id -PreviewSha256 $digest -Quarantine -ReviewAfterDays 30 -ReviewedExternalDependencies
+```
+
+The command reruns the preview and returns `STALE_PREVIEW` if a hold now applies,
+the age cutoff differs, or the workspace has changed. `-WhatIf` previews the
+requested action without writing quarantine records. A successful move retains
+an intent record under `verification-quarantine/<verification-id>/<preview-digest>`
+and reports `QUARANTINED` after checking the moved workspace. It uses an atomic
+rename within the installation. Unsupported moves stop without a copy fallback.
+Quarantined bytes still occupy disk space.
+
+To check the current location, run the command with only the ID and digest.
+To restore it, add `-Restore`:
+
+```powershell
+./scripts/Set-VerificationQuarantine.ps1 -VerificationId $id -PreviewSha256 $digest -Restore
+```
+
+Restore checks the quarantined bytes and requires the original location to be
+vacant. It keeps the intent record. A conflicting active workspace or altered
+quarantined files block restoration. After an interruption, inspect the same
+ID and digest. `QUARANTINED` confirms the move, while `NOT_QUARANTINED` means
+that preview has no workspace parked. A fresh review is required to attempt
+another move. Quarantine operations for the same verification share a local
+lock. Keep other installation writers idle throughout the exchange. Permanent
+deletion and obligations outside the installation are separate operations.
+
 ## Verify the path boundary
 
 After building the backend, run `./scripts/Test-WorkbenchInstallationState.ps1`.

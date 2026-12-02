@@ -9,6 +9,7 @@ $temporary = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('acw-
 $inventory = Join-Path $PSScriptRoot 'Get-InstallationRetentionInventory.ps1'
 $selectedReview = Join-Path $PSScriptRoot 'Get-VerificationRetentionReview.ps1'
 $cleanupPreview = Join-Path $PSScriptRoot 'Get-VerificationCleanupPreview.ps1'
+$quarantine = Join-Path $PSScriptRoot 'Set-VerificationQuarantine.ps1'
 $referenced = 'verification-11111111-1111-1111-1111-111111111111'
 $unreferenced = 'verification-22222222-2222-2222-2222-222222222222'
 $recent = 'verification-33333333-3333-3333-3333-333333333333'
@@ -149,6 +150,25 @@ try {
     $heldPreview = Read-CleanupPreview $referenced
     Assert-Review ($heldPreview.blocker -ceq 'HOLD_PUBLICATION_REFERENCE' -and $null -eq $heldPreview.preview) 'A referenced record received a cleanup preview.'
 
+    $quarantineArguments = @{
+        VerificationId = $unreferenced
+        PreviewSha256 = $changedPreview.preview.previewSha256
+    }
+    $activeWorkspace = Join-Path $temporary "verifications/$unreferenced"
+    $beforeMove = Get-ChildItem -LiteralPath $activeWorkspace -Recurse -File | Sort-Object Name | Get-FileHash
+    & $quarantine @quarantineArguments -Quarantine -ReviewAfterDays 30 -ReviewedExternalDependencies -WhatIf | Out-Null
+    Assert-Review (-not (Test-Path -LiteralPath (Join-Path $temporary 'verification-quarantine'))) 'WhatIf created quarantine state.'
+    $stale = & $quarantine -VerificationId $unreferenced -PreviewSha256 $preview.preview.previewSha256 `
+        -Quarantine -ReviewAfterDays 30 -ReviewedExternalDependencies | ConvertFrom-Json
+    Assert-Review ($stale.status -ceq 'STALE_PREVIEW' -and (Test-Path -LiteralPath $activeWorkspace)) 'A stale preview moved the workspace.'
+    $parked = & $quarantine @quarantineArguments -Quarantine -ReviewAfterDays 30 -ReviewedExternalDependencies | ConvertFrom-Json
+    Assert-Review ($parked.status -ceq 'QUARANTINED' -and -not (Test-Path -LiteralPath $activeWorkspace)) 'Quarantine did not move the reviewed workspace.'
+    Assert-Review ((& $quarantine @quarantineArguments | ConvertFrom-Json).status -ceq 'QUARANTINED') 'The recorded quarantine could not be reopened.'
+    $restored = & $quarantine @quarantineArguments -Restore | ConvertFrom-Json
+    Assert-Review ($restored.status -ceq 'RESTORED') 'The reviewed workspace could not be restored.'
+    $afterMove = Get-ChildItem -LiteralPath $activeWorkspace -Recurse -File | Sort-Object Name | Get-FileHash
+    Assert-Review (-not (Compare-Object $beforeMove $afterMove -Property Hash,Path)) 'Quarantine and restore changed the retained files.'
+
     $observationFile = Join-Path $temporary "verifications/$unreferenced/observations.json"
     [IO.File]::AppendAllText($observationFile, ' ')
     [IO.File]::SetLastWriteTimeUtc($observationFile, $old)
@@ -165,6 +185,8 @@ try {
     $linked = Read-SelectedReview $unreferenced
     Assert-Review ($linked.disposition -ceq 'HOLD_WORKFLOW_REFERENCE' -and
         $linked.workflowDependencies.references[0].recordId -ceq $candidateId) 'The selected review ignored a linked repair candidate.'
+    $heldMove = & $quarantine @quarantineArguments -Quarantine -ReviewAfterDays 30 -ReviewedExternalDependencies | ConvertFrom-Json
+    Assert-Review ($heldMove.status -ceq 'STALE_PREVIEW' -and $heldMove.blocker -ceq 'HOLD_WORKFLOW_REFERENCE') 'Quarantine ignored a newly recorded workflow reference.'
     [IO.File]::WriteAllText($registration, '{}')
     $gap = Read-SelectedReview $unreferenced
     Assert-Review ($gap.disposition -ceq 'HOLD_WORKFLOW_DEPENDENCY_GAP' -and -not $gap.workflowDependencies.complete) 'The selected review ignored malformed workflow metadata.'

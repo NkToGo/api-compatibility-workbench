@@ -31,6 +31,13 @@ public final class PublicationRetentionDependencies {
 
     private PublicationRetentionDependencies() {}
 
+    public static boolean blocksPurge(Path installation, String verificationId) throws IOException {
+        var report = scan(installation, Clock.systemUTC());
+        return (report.coverage() != Coverage.SCANNED && report.coverage() != Coverage.ABSENT)
+                || report.dependencies().stream().anyMatch(dependency -> dependency.resolution() != Resolution.REFERENCED
+                || verificationId.equals(dependency.verificationId()));
+    }
+
     static Report scan(Path installation, Clock clock) throws IOException {
         Path state = installation.toAbsolutePath().normalize();
         checkDirectory(state);

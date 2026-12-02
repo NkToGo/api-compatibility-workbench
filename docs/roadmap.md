@@ -636,7 +636,9 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    binds the age cutoff and receipt to an exact workspace fingerprint.
    [Reversible quarantine](installation-state.md#quarantine-or-restore-a-reviewed-verification)
    rechecks the preview, retains the intent and supports restoration.
-   Permanent deletion and checks for other installation resources remain release work.
+   [Explicit deletion of quarantined verifications](installation-state.md#permanently-delete-a-quarantined-verification)
+   rechecks dependencies and retains resumable intent and outcome records.
+   Checks for other installation resources remain release work.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.

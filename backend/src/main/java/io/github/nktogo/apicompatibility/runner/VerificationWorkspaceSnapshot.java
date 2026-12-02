@@ -22,7 +22,7 @@ public final class VerificationWorkspaceSnapshot {
     enum Status { CAPTURED, MISSING, INCOMPLETE, UNCONFIRMED }
     record Snapshot(int formatVersion, String verificationId, Status status, String installationSha256,
                     String workspaceSha256, String receiptSha256, int fileCount, long logicalBytes) {}
-    private record Entry(String kind, long byteCount, String lastWriteUtc, String sha256) {}
+    record Entry(String kind, long byteCount, String lastWriteUtc, String sha256) {}
 
     private VerificationWorkspaceSnapshot() {}
 
@@ -47,8 +47,7 @@ public final class VerificationWorkspaceSnapshot {
             if (Files.notExists(workspace.resolve("result.json"), LinkOption.NOFOLLOW_LINKS))
                 return unavailable(verificationId, Status.INCOMPLETE);
 
-            var manifest = new Manifest(workspace);
-            Files.walkFileTree(workspace, manifest);
+            var manifest = manifest(workspace);
             var receipt = manifest.entries.get("result.json");
             CaseInputs.require(receipt != null && receipt.sha256() != null, "Missing verification receipt");
             return new Snapshot(1, verificationId, Status.CAPTURED, CaseInputs.identity(state.toRealPath().toString()),
@@ -56,6 +55,44 @@ public final class VerificationWorkspaceSnapshot {
         } catch (IOException | RuntimeException invalid) {
             return unavailable(verificationId, Status.UNCONFIRMED);
         }
+    }
+
+    static TreeMap<String, Entry> entries(Path workspace) throws IOException {
+        return manifest(workspace).entries;
+    }
+
+    private static Manifest manifest(Path workspace) throws IOException {
+        ConsumerTasks.directory(workspace);
+        var manifest = new Manifest(workspace);
+        Files.walkFileTree(workspace, manifest);
+        return manifest;
+    }
+
+    static void deleteEntry(Path workspace, String name, Entry expected) throws IOException {
+        Path target = workspace.resolve(name).normalize();
+        CaseInputs.require(target.startsWith(workspace) && !target.equals(workspace), "Unexpected workspace entry path");
+        ConsumerTasks.directory(target.getParent());
+        if ("directory".equals(expected.kind())) {
+            ConsumerTasks.directory(target);
+        } else {
+            var before = Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            CaseInputs.require(expected.equals(readFile(target, before, expected.byteCount())), "Workspace entry changed before removal");
+        }
+        Files.delete(target);
+    }
+
+    private static Entry readFile(Path file, BasicFileAttributes before, long availableBytes) throws IOException {
+        CaseInputs.require(before.isRegularFile() && before.size() <= FILE_LIMIT && before.size() <= availableBytes,
+                "Unsupported verification workspace file");
+        byte[] data;
+        try (var stream = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            data = stream.readNBytes((int) before.size() + 1);
+        }
+        var after = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        CaseInputs.require(data.length == before.size() && after.isRegularFile() && after.size() == before.size()
+                && after.lastModifiedTime().equals(before.lastModifiedTime()) && Objects.equals(after.fileKey(), before.fileKey()),
+                "Verification workspace changed during capture");
+        return new Entry("file", data.length, before.lastModifiedTime().toString(), CaseInputs.hash(data));
     }
 
     private static final class Manifest extends SimpleFileVisitor<Path> {
@@ -76,19 +113,10 @@ public final class VerificationWorkspaceSnapshot {
 
         @Override public FileVisitResult visitFile(Path file, BasicFileAttributes before) throws IOException {
             String name = path(file);
-            CaseInputs.require(before.isRegularFile() && before.size() <= FILE_LIMIT && before.size() <= TOTAL_LIMIT - logicalBytes,
-                    "Unsupported verification workspace file");
-            byte[] data;
-            try (var stream = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                data = stream.readNBytes((int) before.size() + 1);
-            }
-            var after = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            CaseInputs.require(data.length == before.size() && after.isRegularFile() && after.size() == before.size()
-                    && after.lastModifiedTime().equals(before.lastModifiedTime()) && Objects.equals(after.fileKey(), before.fileKey()),
-                    "Verification workspace changed during capture");
-            entries.put(name, new Entry("file", data.length, before.lastModifiedTime().toString(), CaseInputs.hash(data)));
+            var entry = readFile(file, before, TOTAL_LIMIT - logicalBytes);
+            entries.put(name, entry);
             fileCount++;
-            logicalBytes += data.length;
+            logicalBytes += entry.byteCount();
             return FileVisitResult.CONTINUE;
         }
 

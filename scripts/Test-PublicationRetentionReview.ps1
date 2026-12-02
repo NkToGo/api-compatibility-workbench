@@ -169,6 +169,22 @@ try {
     $afterMove = Get-ChildItem -LiteralPath $activeWorkspace -Recurse -File | Sort-Object Name | Get-FileHash
     Assert-Review (-not (Compare-Object $beforeMove $afterMove -Property Hash,Path)) 'Quarantine and restore changed the retained files.'
 
+    $purgeId = 'verification-77777777-7777-7777-7777-777777777777'
+    Write-Verification $purgeId $old
+    $purgePreview = Read-CleanupPreview $purgeId
+    $purgeArguments = @{ VerificationId = $purgeId; PreviewSha256 = $purgePreview.preview.previewSha256 }
+    $parkedForPurge = & $quarantine @purgeArguments -Quarantine -ReviewAfterDays 30 -ReviewedExternalDependencies | ConvertFrom-Json
+    Assert-Review ($parkedForPurge.status -ceq 'QUARANTINED') 'The purge fixture was not quarantined.'
+    $denied = $false
+    try { & $quarantine @purgeArguments -Purge -ReviewedExternalDependencies -ConfirmPermanentDeletion:$false | Out-Null }
+    catch { $denied = $_.Exception.Message -like 'Permanent deletion requires*' }
+    Assert-Review $denied 'Permanent deletion accepted a false confirmation.'
+    $whatIf = & $quarantine @purgeArguments -Purge -ReviewedExternalDependencies -ConfirmPermanentDeletion -WhatIf | ConvertFrom-Json
+    Assert-Review ($whatIf.status -ceq 'QUARANTINED') 'WhatIf started deleting the workspace.'
+    $purged = & $quarantine @purgeArguments -Purge -ReviewedExternalDependencies -ConfirmPermanentDeletion | ConvertFrom-Json
+    $outcome = & $quarantine @purgeArguments | ConvertFrom-Json
+    Assert-Review ($purged.status -ceq 'PURGED' -and $outcome.status -ceq 'PURGED') 'The purge or its retained outcome could not be confirmed.'
+
     $observationFile = Join-Path $temporary "verifications/$unreferenced/observations.json"
     [IO.File]::AppendAllText($observationFile, ' ')
     [IO.File]::SetLastWriteTimeUtc($observationFile, $old)

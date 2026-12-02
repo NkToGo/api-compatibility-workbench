@@ -373,8 +373,37 @@ quarantined files block restoration. After an interruption, inspect the same
 ID and digest. `QUARANTINED` confirms the move, while `NOT_QUARANTINED` means
 that preview has no workspace parked. A fresh review is required to attempt
 another move. Quarantine operations for the same verification share a local
-lock. Keep other installation writers idle throughout the exchange. Permanent
-deletion and obligations outside the installation are separate operations.
+lock. Keep other installation writers idle throughout the exchange.
+
+### Permanently delete a quarantined verification
+
+After confirming the quarantined workspace and reviewing any exports, archives,
+other installations and retention obligations, explicitly authorize permanent
+deletion of that one preview:
+
+```powershell
+./scripts/Set-VerificationQuarantine.ps1 -VerificationId $id -PreviewSha256 $digest -Purge -ReviewedExternalDependencies -ConfirmPermanentDeletion
+```
+
+Use `-WhatIf` to see the action without starting deletion. With installation
+writers idle, the command rechecks local publication and workflow dependencies.
+It holds when either scan is incomplete or a retained reference applies. It
+only operates on the exact workspace inside quarantine, with the original
+location vacant. It shares the quarantine and restore lock.
+
+Before removing files, the command saves the reviewed inventory. The inventory
+retains relative names, sizes, timestamps and hashes locally. It allows up to
+1 MiB of journal metadata. After an interruption, inspect the same ID and digest:
+
+| Status | Meaning |
+| --- | --- |
+| `PURGE_INCOMPLETE` | Deletion started and the quarantine workspace still exists. Repeating the explicit purge rechecks dependencies and requires every remaining entry to match the inventory. Restore is held after deletion starts. |
+| `PURGE_OUTCOME_UNCONFIRMED` | The workspace is absent and there is no validated completion record. The command keeps this outcome unresolved. |
+| `PURGED` | The workspace is absent and the completion record matches the deletion intent. The quarantine and purge records remain available. |
+
+Unexpected or changed entries stop the purge. The command removes local
+workspace files. Storage-level erasure, copies and operator exports follow
+their own procedures.
 
 ## Verify the path boundary
 

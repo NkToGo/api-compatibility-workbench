@@ -13,9 +13,14 @@ param(
     [ValidateRange(1, 2147483647)]
     [int]$ReviewAfterDays,
     [Parameter(Mandatory, ParameterSetName = 'Quarantine')]
+    [Parameter(Mandatory, ParameterSetName = 'Purge')]
     [switch]$ReviewedExternalDependencies,
     [Parameter(Mandatory, ParameterSetName = 'Restore')]
-    [switch]$Restore
+    [switch]$Restore,
+    [Parameter(Mandatory, ParameterSetName = 'Purge')]
+    [switch]$Purge,
+    [Parameter(Mandatory, ParameterSetName = 'Purge')]
+    [switch]$ConfirmPermanentDeletion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,6 +61,15 @@ if ($Quarantine) {
             $result = Invoke-QuarantineCommand 'quarantine' @($binding.installationSha256, $ReviewAfterDays,
                 $binding.receiptSha256, $binding.workspaceSha256)
         }
+    }
+}
+if ($Purge) {
+    if (-not $ReviewedExternalDependencies -or -not $ConfirmPermanentDeletion) {
+        throw 'Permanent deletion requires external dependency review and explicit confirmation.'
+    }
+    if ($result.status -cin @('QUARANTINED', 'PURGE_INCOMPLETE') -and
+        $PSCmdlet.ShouldProcess($VerificationId, 'Permanently delete quarantined verification')) {
+        $result = Invoke-QuarantineCommand 'purge'
     }
 }
 $result | ConvertTo-Json -Depth 4

@@ -629,7 +629,9 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    A [selected verification check](installation-state.md#check-one-retained-verification)
    separates recorded outcomes from receipt and artifact integrity. The
    [selected retention review](installation-state.md#review-a-selected-verification-for-retention)
-   brings these findings together and identifies remaining dependency review.
+   brings these findings together. A [workflow dependency scan](installation-state.md#scan-local-verification-workflow-dependencies)
+   also holds verifications named by local investigations, candidates or
+   evaluations in the covered stores.
    Deletion and checks for other installation resources remain release work.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.

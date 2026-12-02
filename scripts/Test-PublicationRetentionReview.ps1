@@ -138,6 +138,18 @@ try {
         $damaged.disposition -ceq 'HOLD_VERIFICATION_INTEGRITY' -and $damaged.record.integrity -ceq 'UNCONFIRMED') 'Damaged evidence passed review.'
     Write-Verification $unreferenced $old
 
+    $candidateId = 'candidate-66666666-6666-6666-6666-666666666666'
+    $candidate = Join-Path $temporary "subscription-candidates/$candidateId"
+    [void][IO.Directory]::CreateDirectory($candidate)
+    $registration = Join-Path $candidate 'registration.json'
+    [IO.File]::WriteAllText($registration, (ConvertTo-Json @{ candidateId = $candidateId; verificationId = $unreferenced }))
+    $linked = Read-SelectedReview $unreferenced
+    Assert-Review ($linked.disposition -ceq 'HOLD_WORKFLOW_REFERENCE' -and
+        $linked.workflowDependencies.references[0].recordId -ceq $candidateId) 'The selected review ignored a linked repair candidate.'
+    [IO.File]::WriteAllText($registration, '{}')
+    $gap = Read-SelectedReview $unreferenced
+    Assert-Review ($gap.disposition -ceq 'HOLD_WORKFLOW_DEPENDENCY_GAP' -and -not $gap.workflowDependencies.complete) 'The selected review ignored malformed workflow metadata.'
+
     [IO.File]::AppendAllText($receipt, ' ')
     $report = Read-Review
     Assert-Review (-not $report.publicationDependencyReview.complete -and

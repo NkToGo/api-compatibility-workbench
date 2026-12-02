@@ -263,23 +263,53 @@ and age cutoff:
 
 The JSON report includes the age and publication review for the selected row,
 publication scan completeness, and the record integrity check with its recorded
-outcome. Existing age and publication holds take precedence. When a record
-reaches the age cutoff, these dispositions describe the next review:
+outcome. It also includes the local workflow dependency scan. Existing age and
+publication holds take precedence. When a record reaches the age cutoff, these
+dispositions describe the next review:
 
 | Disposition | Meaning |
 | --- | --- |
 | `HOLD_VERIFICATION_INTEGRITY` | The verification receipt or its referenced evidence could not be confirmed. |
 | `HOLD_RECORDED_OUTCOME` | The recorded outcome needs separate review, for example after an interruption. |
-| `REVIEW_REMAINING_DEPENDENCIES` | The age cutoff is met, local publication dependencies are clear for this ID, and the receipt matches a recorded authorized completion. Other references still require review. |
+| `HOLD_WORKFLOW_REFERENCE` | A scanned investigation, candidate or evaluation names the verification. |
+| `HOLD_WORKFLOW_DEPENDENCY_GAP` | No reference to the selected record was found, and a workflow store or record could not be fully scanned. |
+| `REVIEW_REMAINING_DEPENDENCIES` | The age cutoff is met, the receipt matches a recorded authorized completion, and the covered publication and workflow records contain no references to this ID. Other references still require review. |
 
 `MISSING` means both commands observed the selected workspace was absent under
 covered verification inventory. `HOLD_INVENTORY_GAP` also applies when the
 commands disagree on whether the selected workspace exists. A scan error
 stops the review.
 
-The command reads two observations of idle installation state and leaves all
+The command combines observations of idle installation state and leaves all
 records untouched. It reports no compatibility conclusion and grants no
 permission to move or delete records.
+
+### Scan local verification workflow dependencies
+
+The workflow scan can also be run on its own with the same installation setting:
+
+```powershell
+./scripts/Get-VerificationWorkflowDependencies.ps1 -VerificationId verification-11111111-1111-1111-1111-111111111111
+```
+
+It reads subscription investigation and candidate registrations, subscription
+repair evaluation inputs, and verification mappings and result rows from the
+customer, subscription and investigated repair evaluations. It also reads the
+verification identity recorded in the subscription arms of missing-evidence
+evaluation suites. References are listed by store, record ID and file. A
+recorded reference is a reason to keep the verification even when the consuming
+workflow did not finish.
+
+Each store reports coverage. An absent store is complete for this scan.
+Unreadable or linked records, unexpected workspace entries, unsupported
+record shapes, and pending writes beside scanned files leave a gap. The
+command stops if a store exceeds 1,000 entries or cannot be traversed. Each
+inspected record is bounded to 1 MiB. The report lists declared references
+without verifying their workflow or exposing record contents.
+
+This scope covers the listed stores directly under the selected installation.
+Operator exports, archives, other installations and nested task state are
+outside the scan.
 
 ## Verify the path boundary
 

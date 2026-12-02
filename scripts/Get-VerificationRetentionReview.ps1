@@ -13,7 +13,9 @@ $ErrorActionPreference = 'Stop'
 $inventory = & (Join-Path $PSScriptRoot 'Get-InstallationRetentionInventory.ps1') `
     -ReviewAfterDays $ReviewAfterDays -CheckPublicationDependencies | ConvertFrom-Json
 $record = & (Join-Path $PSScriptRoot 'Get-VerificationRetentionRecord.ps1') -VerificationId $VerificationId | ConvertFrom-Json
-if ($inventory.formatVersion -ne 1 -or $record.formatVersion -ne 1 -or $record.verificationId -cne $VerificationId) {
+$workflow = & (Join-Path $PSScriptRoot 'Get-VerificationWorkflowDependencies.ps1') -VerificationId $VerificationId | ConvertFrom-Json
+if ($inventory.formatVersion -ne 1 -or $record.formatVersion -ne 1 -or $record.verificationId -cne $VerificationId -or
+    $workflow.formatVersion -ne 1 -or $workflow.verificationId -cne $VerificationId) {
     throw 'The verification retention reports could not be combined.'
 }
 
@@ -33,6 +35,10 @@ $disposition = if ($null -eq $selected) {
     'HOLD_VERIFICATION_INTEGRITY'
 } elseif ($record.outcome.status -cne 'COMPLETED' -or $record.outcome.authorizationDecision -cne 'ALLOWED') {
     'HOLD_RECORDED_OUTCOME'
+} elseif ($workflow.references.Count -gt 0) {
+    'HOLD_WORKFLOW_REFERENCE'
+} elseif (-not $workflow.complete) {
+    'HOLD_WORKFLOW_DEPENDENCY_GAP'
 } else {
     'REVIEW_REMAINING_DEPENDENCIES'
 }
@@ -46,5 +52,6 @@ $disposition = if ($null -eq $selected) {
     publicationDependenciesComplete = $inventory.publicationDependencyReview.complete
     ageReview = $ageReview
     record = $record
+    workflowDependencies = $workflow
     disposition = $disposition
 } | ConvertTo-Json -Depth 8

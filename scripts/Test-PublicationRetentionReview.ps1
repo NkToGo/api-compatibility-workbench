@@ -8,6 +8,7 @@ $original = [Environment]::GetEnvironmentVariable($variable)
 $temporary = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('acw-publication-review-' + [Guid]::NewGuid().ToString('N'))))
 $inventory = Join-Path $PSScriptRoot 'Get-InstallationRetentionInventory.ps1'
 $selectedReview = Join-Path $PSScriptRoot 'Get-VerificationRetentionReview.ps1'
+$cleanupPreview = Join-Path $PSScriptRoot 'Get-VerificationCleanupPreview.ps1'
 $referenced = 'verification-11111111-1111-1111-1111-111111111111'
 $unreferenced = 'verification-22222222-2222-2222-2222-222222222222'
 $recent = 'verification-33333333-3333-3333-3333-333333333333'
@@ -31,6 +32,10 @@ function Read-Disposition($Report, [string]$VerificationId) {
 
 function Read-SelectedReview([string]$Id) {
     return (& $selectedReview -VerificationId $Id -ReviewAfterDays 30 | ConvertFrom-Json)
+}
+
+function Read-CleanupPreview([string]$Id, [int]$Days = 30) {
+    return (& $cleanupPreview -VerificationId $Id -ReviewAfterDays $Days | ConvertFrom-Json)
 }
 
 function Write-Verification([string]$Id, [datetime]$Modified, [string]$Status = 'COMPLETED') {
@@ -129,6 +134,20 @@ try {
     $ageOnly = & $inventory -ReviewAfterDays 30 | ConvertFrom-Json
     Assert-Review ($null -eq $ageOnly.PSObject.Properties['publicationDependencyReview'] -and
         (Read-Disposition $ageOnly $referenced) -ceq 'REVIEW_AGE_REACHED') 'The opt-in changed the age-only report.'
+
+    $preview = Read-CleanupPreview $unreferenced
+    Assert-Review ($null -eq $preview.blocker -and $preview.preview.previewSha256 -cmatch '^[0-9a-f]{64}$' -and
+        $preview.preview.binding.receiptSha256 -ceq $selectedDigest -and $preview.preview.fileCount -eq 3) 'Expected a receipt-bound cleanup preview.'
+    Assert-Review ((Read-CleanupPreview $unreferenced).preview.previewSha256 -ceq $preview.preview.previewSha256 -and
+        (Read-CleanupPreview $unreferenced 31).preview.previewSha256 -cne $preview.preview.previewSha256) 'Preview identity was unstable or ignored the cutoff.'
+    $auxiliary = Join-Path $temporary "verifications/$unreferenced/auxiliary.txt"
+    [IO.File]::WriteAllText($auxiliary, 'synthetic additional artifact')
+    [IO.File]::SetLastWriteTimeUtc($auxiliary, $old)
+    $changedPreview = Read-CleanupPreview $unreferenced
+    Assert-Review ($changedPreview.preview.previewSha256 -cne $preview.preview.previewSha256 -and
+        $changedPreview.preview.binding.receiptSha256 -ceq $selectedDigest -and $changedPreview.preview.fileCount -eq 4) 'An added artifact did not invalidate the earlier preview.'
+    $heldPreview = Read-CleanupPreview $referenced
+    Assert-Review ($heldPreview.blocker -ceq 'HOLD_PUBLICATION_REFERENCE' -and $null -eq $heldPreview.preview) 'A referenced record received a cleanup preview.'
 
     $observationFile = Join-Path $temporary "verifications/$unreferenced/observations.json"
     [IO.File]::AppendAllText($observationFile, ' ')

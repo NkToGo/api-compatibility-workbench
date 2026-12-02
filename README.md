@@ -98,6 +98,8 @@ A [selected verification check](docs/installation-state.md#check-one-retained-ve
 reports receipt integrity separately from the recorded execution outcome.
 A [selected retention review](docs/installation-state.md#review-a-selected-verification-for-retention)
 combines those observations with age, publication and local workflow dependencies.
+A [verification cleanup preview](docs/installation-state.md#preview-cleanup-for-one-verification-workspace)
+identifies the exact workspace covered by that review.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

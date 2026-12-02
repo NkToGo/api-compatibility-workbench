@@ -311,6 +311,36 @@ This scope covers the listed stores directly under the selected installation.
 Operator exports, archives, other installations and nested task state are
 outside the scan.
 
+### Preview cleanup for one verification workspace
+
+After building the backend, use the same installation setting. Keep installation
+writers idle while running the preview:
+
+```powershell
+./scripts/Get-VerificationCleanupPreview.ps1 -VerificationId verification-11111111-1111-1111-1111-111111111111 -ReviewAfterDays 30
+```
+
+The command captures the workspace before and after the selected retention
+review. It carries forward existing holds. For an otherwise reviewable record,
+`HOLD_WORKSPACE_CAPTURE` means the first capture could not confirm the whole
+workspace. `HOLD_WORKSPACE_CHANGED` means the second capture could not confirm
+the same workspace or its receipt differed from the reviewed receipt. Both
+dispositions omit the preview.
+
+A preview identifies the configured installation path, selected verification,
+age cutoff, receipt digest and workspace digest. The workspace digest covers
+relative entry names and types, plus each file's size, last write time and exact
+bytes. The preview reports file count and logical bytes. It omits filenames
+and contents. Repeating the same successful preview over the same files,
+timestamps, installation and cutoff gives the same preview digest.
+
+The capture holds linked, pending, unreadable and oversized workspaces. It
+allows up to 2,048 entries, 16 levels below the workspace, 16 MiB per file and
+128 MiB of file contents. The preview is read-only and describes the covered
+local checks. Exports, archives, other installations and any additional references
+still need review. The digest identifies the preview and grants no permission
+to move or delete data.
+
 ## Verify the path boundary
 
 After building the backend, run `./scripts/Test-WorkbenchInstallationState.ps1`.

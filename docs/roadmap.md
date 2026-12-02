@@ -632,6 +632,8 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    brings these findings together. A [workflow dependency scan](installation-state.md#scan-local-verification-workflow-dependencies)
    also holds verifications named by local investigations, candidates or
    evaluations in the covered stores.
+   A [cleanup preview](installation-state.md#preview-cleanup-for-one-verification-workspace)
+   binds the age cutoff and receipt to an exact workspace fingerprint.
    Deletion and checks for other installation resources remain release work.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.

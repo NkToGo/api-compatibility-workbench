@@ -106,6 +106,8 @@ identifies the exact workspace covered by that review.
 can move a reviewed workspace out of active use and restore it from the same installation.
 An [explicit purge](docs/installation-state.md#permanently-delete-a-quarantined-verification)
 can remove a quarantined workspace after fresh dependency checks and retain an audit record.
+A [model usage snapshot](docs/model-credential-broker.md#summarize-retained-usage)
+reports recorded tokens, broker outcomes and usage gaps from one selected journal.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

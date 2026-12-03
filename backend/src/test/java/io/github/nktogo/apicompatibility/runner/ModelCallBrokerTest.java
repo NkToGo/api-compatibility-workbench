@@ -2,6 +2,7 @@ package io.github.nktogo.apicompatibility.runner;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.sun.net.httpserver.HttpServer;
+import java.math.BigInteger;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -43,6 +44,62 @@ class ModelCallBrokerTest {
             byte[] bytes = text.getBytes(StandardCharsets.UTF_8); exchange.sendResponseHeaders(code, bytes.length);
             try (var output = exchange.getResponseBody()) { output.write(bytes); }
         });
+    }
+
+    @Test void usageScanSummarizesRetainedCallsWithoutSendingOrRewritingThem() throws Exception {
+        reply(200, RESPONSE.replace("ready", "PRIVATE_RESPONSE_TEXT"));
+        var broker = broker();
+        String completed = register(broker);
+        assertEquals("COMPLETED", broker.execute(completed));
+        String abandoned = register(broker);
+        assertEquals("CLOSED_WITHOUT_DISPATCH", broker.recover(abandoned));
+        String unstarted = register(broker);
+        String interrupted = register(broker);
+        var started = CaseInputs.object(Files.readAllBytes(root.resolve(completed).resolve("started.json")));
+        started.addProperty("callId", interrupted);
+        DurableExecution.publish(root.resolve(interrupted).resolve("started.json"), started);
+        Files.createDirectory(root.resolve("PRIVATE_UNKNOWN_ENTRY"));
+
+        var report = ModelCallUsage.scan(root);
+        assertEquals(4, report.observedJournals());
+        assertEquals(1, report.excludedEntries());
+        assertEquals(1, report.unresolvedUsageJournals());
+        assertEquals(BigInteger.TEN, report.recordedInputTokens());
+        assertEquals(BigInteger.TWO, report.recordedOutputTokens());
+        assertEquals(java.util.Map.of(ModelCallUsage.Status.COMPLETED, 1, ModelCallUsage.Status.CLOSED_WITHOUT_DISPATCH, 1,
+                ModelCallUsage.Status.NO_START_OR_RESULT, 1, ModelCallUsage.Status.STARTED_WITHOUT_RESULT, 1), report.statusCounts());
+        String json = CaseInputs.JSON.toJson(report);
+        for (String value : List.of("PRIVATE_RESPONSE_TEXT", "PRIVATE_UNKNOWN_ENTRY", "req_fixture", "approved input", completed))
+            assertFalse(json.contains(value));
+        assertEquals(1, calls.get());
+        assertEquals(1, credentialReads.get());
+        assertFalse(Files.exists(root.resolve(unstarted).resolve("result.json")));
+        assertFalse(Files.exists(root.resolve(interrupted).resolve("result.json")));
+    }
+
+    @Test void usageScanKeepsProviderFailuresAndRejectsUnreadableOrConflictingUsage() throws Exception {
+        reply(429, "PRIVATE_PROVIDER_ERROR");
+        var broker = broker();
+        String limited = register(broker);
+        assertEquals("RATE_LIMITED", broker.execute(limited));
+        String duplicate = register(broker);
+        String oversized = register(broker);
+        String forged = register(broker);
+        String receipt = Files.readString(root.resolve(limited).resolve("result.json"));
+        String started = Files.readString(root.resolve(limited).resolve("started.json"));
+        Files.writeString(root.resolve(duplicate).resolve("started.json"), started.replace(limited, duplicate));
+        Files.writeString(root.resolve(duplicate).resolve("result.json"),
+                receipt.replace(limited, duplicate).replace("\"status\":", "\"status\":\"COMPLETED\", \"status\":"));
+        Files.writeString(root.resolve(oversized).resolve("result.json"), " ".repeat(262145));
+        Files.writeString(root.resolve(forged).resolve("result.json"), receipt.replace(limited, forged));
+
+        var report = ModelCallUsage.scan(root);
+        assertEquals(java.util.Map.of(ModelCallUsage.Status.RATE_LIMITED, 1, ModelCallUsage.Status.INVALID_JOURNAL, 3),
+                report.statusCounts());
+        assertEquals(4, report.unresolvedUsageJournals());
+        assertEquals(BigInteger.ZERO, report.recordedInputTokens());
+        assertEquals(BigInteger.ZERO, report.recordedOutputTokens());
+        assertEquals(1, calls.get());
     }
 
     @Test void invoiceTransportBindsStrictFunctionAndRetainsNoPrivateReasoning() throws Exception {

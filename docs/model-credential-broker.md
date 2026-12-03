@@ -97,6 +97,37 @@ include it in backup/retention procedures. Stored token counts support usage
 visibility, not an invoice; no monetary estimate is invented when usage is missing.
 Provider errors follow the [official error categories](https://developers.openai.com/api/docs/guides/error-codes).
 
+## Summarize retained usage
+
+After building the backend, select one existing broker directory by its absolute,
+physical path. For example, this uses the default local broker directory:
+
+```powershell
+./scripts/Get-ModelCallUsage.ps1 -BrokerDirectory (Join-Path $PWD.Path '.workbench/model-calls')
+```
+
+Select the broker directory directly for a captured evaluation that keeps its
+own broker. The scan covers its immediate call journals only and skips other
+entries. Run it while the broker is idle for a consistent snapshot. The command
+works offline and changes no journal files.
+
+The JSON report counts statuses and sums recorded input and output tokens from
+completed results with matching call identity and a valid start marker.
+`NO_START_OR_RESULT` counts journals with neither record.
+`STARTED_WITHOUT_RESULT` counts journals with a start and no terminal result.
+`INVALID_JOURNAL` counts malformed, unsupported or inconsistent records.
+`unresolvedUsageJournals` includes the latter two states and any dispatched
+outcome without recorded usage, including provider errors and rate limits.
+`excludedEntries` counts entries outside the call directory shape. Zero recorded
+tokens can occur alongside unknown usage or excluded entries.
+
+The report contains aggregate counts and timestamps. It omits paths, call IDs,
+request and response content, and provider identifiers. The scan reads at most
+10,000 entries and accepts start and result records up to 256 KiB each. Exceeding
+the entry limit stops the report. An oversized record counts as an invalid
+journal. The report describes retained data from one directory and cannot
+authenticate it or reconcile charges with an invoice.
+
 ## Limits and verification
 
 This is a trusted single-host component, not a public endpoint, user-authentication

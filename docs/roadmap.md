@@ -642,6 +642,8 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    also reports quarantine, investigation, candidate and evaluation storage
    and counts unclassified entries at the installation root.
 2. Expose costs, recorded actions, operational metrics and alerts.
+   An offline [model usage snapshot](model-credential-broker.md#summarize-retained-usage)
+   reports recorded tokens and unresolved usage for one selected broker journal.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.
 5. Publish an approved case gallery and complete an external installation trial.

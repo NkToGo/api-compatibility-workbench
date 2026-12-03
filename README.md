@@ -94,6 +94,8 @@ before running that workflow.
 An [installation retention inventory](docs/installation-state.md#inventory-retained-verification-and-publication-records)
 reports the stored verification and publication records from filesystem metadata,
 with optional checks for verification age and [publication dependencies](docs/installation-state.md#include-publication-dependencies-in-the-age-review).
+An [expanded storage view](docs/installation-state.md#include-related-workflow-stores)
+also reports quarantine and related workflow storage and shows coverage gaps.
 A [selected verification check](docs/installation-state.md#check-one-retained-verification)
 reports receipt integrity separately from the recorded execution outcome.
 A [selected retention review](docs/installation-state.md#review-a-selected-verification-for-retention)

@@ -135,6 +135,28 @@ The inventory reads filesystem metadata and emits JSON to stdout. Existing
 records, exports, backups and GitHub objects remain under their respective
 storage policies.
 
+### Include related workflow stores
+
+```powershell
+./scripts/Get-InstallationRetentionInventory.ps1 -IncludeRelatedStores
+```
+
+The optional `relatedStorage.scopes` view applies the same metadata scan to
+verification quarantine, subscription investigations and candidates, and the
+customer repair, repair, subscription investigation repair and missing-evidence
+evaluation stores. Each quarantine row groups the parked workspace and audit
+files from all previews for one verification ID. Audit files still count
+toward storage after the workspace has been cleared. The quarantine scan
+allows 18 levels of nested directories to account for the preview and workspace
+directories. The shared entry limit and other store depth limits still apply.
+
+`relatedStorage.unclassifiedTopLevelEntries` counts entries outside the nine
+recognized stores without traversing them or showing their names.
+`relatedStorage.complete` requires each recognized store to be scanned or absent
+and no unclassified entries. This field describes the coverage of the metadata
+scan. You can combine the view with age and publication checks, which continue
+to apply their own rules to the original verification and publication scopes.
+
 ### Review records against a retention age
 
 Supply a positive number of days to add an age review to the same report:

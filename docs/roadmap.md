@@ -638,7 +638,9 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    rechecks the preview, retains the intent and supports restoration.
    [Explicit deletion of quarantined verifications](installation-state.md#permanently-delete-a-quarantined-verification)
    rechecks dependencies and retains resumable intent and outcome records.
-   Checks for other installation resources remain release work.
+   The [related storage inventory](installation-state.md#include-related-workflow-stores)
+   also reports quarantine, investigation, candidate and evaluation storage
+   and counts unclassified entries at the installation root.
 2. Expose costs, recorded actions, operational metrics and alerts.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.

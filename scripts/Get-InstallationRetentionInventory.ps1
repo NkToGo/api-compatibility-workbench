@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1, 2147483647)][int]$ReviewAfterDays,
-    [switch]$CheckPublicationDependencies
+    [switch]$CheckPublicationDependencies,
+    [switch]$IncludeRelatedStores
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,8 +25,8 @@ function Use-ScanEntry {
     if ($script:remainingEntries -lt 0) { throw $limitMessage }
 }
 
-function Measure-RecordFiles([IO.DirectoryInfo]$Directory, [int]$Depth, [string[]]$MarkerNames, [hashtable]$Totals) {
-    if ($Depth -gt 16) { throw $limitMessage }
+function Measure-RecordFiles([IO.DirectoryInfo]$Directory, [int]$Depth, [int]$MaxDepth, [string[]]$MarkerNames, [hashtable]$Totals) {
+    if ($Depth -gt $MaxDepth) { throw $limitMessage }
     if ([IO.File]::GetAttributes($Directory.FullName) -band [IO.FileAttributes]::ReparsePoint) {
         $Totals.excludedLinkedEntries++
         return
@@ -36,7 +37,7 @@ function Measure-RecordFiles([IO.DirectoryInfo]$Directory, [int]$Depth, [string[
         if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
             $Totals.excludedLinkedEntries++
         } elseif ($attributes -band [IO.FileAttributes]::Directory) {
-            Measure-RecordFiles $entry ($Depth + 1) $MarkerNames $Totals
+            Measure-RecordFiles $entry ($Depth + 1) $MaxDepth $MarkerNames $Totals
         } else {
             $entry.Refresh()
             $Totals.fileCount++
@@ -52,7 +53,7 @@ function Measure-RecordFiles([IO.DirectoryInfo]$Directory, [int]$Depth, [string[
     }
 }
 
-function Read-RecordScope([string]$Name, [string]$IdPattern, [string[]]$MarkerNames) {
+function Read-RecordScope([string]$Name, [string]$IdPattern, [string[]]$MarkerNames, [int]$MaxDepth = 16) {
     $path = Join-Path $state $Name
     $scope = [ordered]@{store = $Name; coverage = 'SCANNED'; excludedTopLevelEntries = 0
         observedFileCount = 0L; observedLogicalBytes = 0L; records = @()}
@@ -79,7 +80,7 @@ function Read-RecordScope([string]$Name, [string]$IdPattern, [string[]]$MarkerNa
         }
         $totals = @{fileCount = 0; logicalBytes = 0L; latestWriteUtc = $null; excludedLinkedEntries = 0; pendingFileCount = 0
             presentMarkers = [Collections.Generic.List[string]]::new()}
-        Measure-RecordFiles $entry 0 $MarkerNames $totals
+        Measure-RecordFiles $entry 0 $MaxDepth $MarkerNames $totals
         if ($totals.excludedLinkedEntries) { $scope.coverage = 'PARTIAL' }
         $scope.observedFileCount += $totals.fileCount
         $scope.observedLogicalBytes += $totals.logicalBytes
@@ -105,6 +106,25 @@ try {
         Read-RecordScope 'repair-publications' ('\A' + $uuid) @('approval.json', 'approval.revoked', 'publication-started.json',
             'publication-response.json', 'publication-recovered.json')
     )
+    if ($IncludeRelatedStores) {
+        $evaluationId = '\Aevaluation-' + $uuid
+        $related = @(
+            # The preview digest and workspace add two levels to a quarantined verification.
+            Read-RecordScope 'verification-quarantine' ('\Averification-' + $uuid) @('owner.lock') 18
+            Read-RecordScope 'subscription-investigations' ('\Asubscription-investigation-' + $uuid) @('registration.json')
+            Read-RecordScope 'subscription-candidates' ('\Acandidate-' + $uuid) @('registration.json', 'result.json')
+            Read-RecordScope 'customer-repair-evaluations' $evaluationId @('suite.json', 'started.json', 'result.json')
+            Read-RecordScope 'repair-evaluations' $evaluationId @('suite.json', 'started.json', 'result.json')
+            Read-RecordScope 'subscription-investigation-repair-evaluations' $evaluationId @('suite.json', 'started.json', 'result.json')
+            Read-RecordScope 'missing-evidence-evaluations' $evaluationId @('suite.json', 'started.json', 'result.json')
+        )
+        $coveredNames = ($scopes + $related).store
+        $unclassified = 0
+        foreach ($entry in [IO.DirectoryInfo]::new($state).EnumerateFileSystemInfos()) {
+            Use-ScanEntry
+            if ($coveredNames -cnotcontains $entry.Name) { $unclassified++ }
+        }
+    }
 } catch {
     if ($_.Exception.Message -ceq $limitMessage) { throw $limitMessage }
     throw 'Installation retention inventory could not read filesystem metadata. Verify access and retry with writers idle.'
@@ -115,6 +135,13 @@ $report = [ordered]@{
     formatVersion = 1
     scannedAtUtc = $scannedAt.ToString('o')
     scopes = $scopes
+}
+if ($IncludeRelatedStores) {
+    $report.relatedStorage = [ordered]@{
+        unclassifiedTopLevelEntries = $unclassified
+        complete = $unclassified -eq 0 -and @($scopes + $related | Where-Object { $_.coverage -cin @('PARTIAL', 'INVALID_STORE') }).Count -eq 0
+        scopes = $related
+    }
 }
 if ($reviewRequested) {
     $report.reviewAfterDays = $ReviewAfterDays

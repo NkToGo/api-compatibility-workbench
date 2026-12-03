@@ -18,12 +18,13 @@ function Assert-Inventory([bool]$Condition, [string]$Failure) {
     if (-not $Condition) { throw $Failure }
 }
 
-function Read-Inventory([string]$State, [int]$ReviewAfterDays) {
+function Read-Inventory([string]$State, [int]$ReviewAfterDays, [switch]$IncludeRelatedStores) {
     [Environment]::SetEnvironmentVariable($variable, $State)
+    $inventoryArguments = @{ IncludeRelatedStores = $IncludeRelatedStores }
     if ($PSBoundParameters.ContainsKey('ReviewAfterDays')) {
-        return (& $inventory -ReviewAfterDays $ReviewAfterDays | ConvertFrom-Json)
+        $inventoryArguments.ReviewAfterDays = $ReviewAfterDays
     }
-    return (& $inventory | ConvertFrom-Json)
+    return (& $inventory @inventoryArguments | ConvertFrom-Json)
 }
 
 function Write-Fixture([string]$Path, [string]$Content, [datetime]$Modified) {
@@ -46,6 +47,7 @@ try {
     $empty = Read-Inventory $alpha
     Assert-Inventory ($empty.scopes.Count -eq 2 -and @($empty.scopes | Where-Object coverage -ceq 'ABSENT').Count -eq 2) 'Empty store coverage differs.'
     Assert-Inventory ($null -eq $empty.PSObject.Properties['reviewAfterDays']) 'Default inventory applied a retention age.'
+    Assert-Inventory ($null -eq $empty.PSObject.Properties['relatedStorage']) 'Default inventory scanned additional stores.'
     Assert-Inventory (@([IO.Directory]::EnumerateFileSystemEntries($alpha)).Count -eq 0) 'Inventory created store directories.'
 
     $older = [datetime]::new(2025, 1, 2, 3, 4, 5, [DateTimeKind]::Utc)
@@ -141,6 +143,48 @@ try {
     Assert-Inventory (@($partialReview.scopes[0].records | Where-Object { $_.retentionReview.disposition -cne 'HOLD_INVENTORY_GAP' }).Count -eq 0) 'An incomplete publication scan did not hold verification review.'
     try { & $inventory -ReviewAfterDays 0 | Out-Null; throw 'A zero-day cutoff was accepted.' }
     catch { Assert-Inventory ($_.FullyQualifiedErrorId -like 'ParameterArgumentValidationError*') 'Wrong error for a zero-day cutoff.' }
+
+    $extendedState = Join-Path $temporary 'extended'
+    $verification = Join-Path $extendedState "verifications/$firstId"
+    $quarantine = Join-Path $extendedState "verification-quarantine/$secondId"
+    $operation = Join-Path $quarantine ('a' * 64)
+    $parked = Join-Path $operation 'workspace'
+    $candidate = Join-Path $extendedState 'subscription-candidates/candidate-33333333-3333-3333-3333-333333333333'
+    $evaluation = Join-Path $extendedState 'missing-evidence-evaluations/evaluation-55555555-5555-5555-5555-555555555555'
+    foreach ($directory in @($verification, $parked, $candidate, $evaluation)) {
+        [void][IO.Directory]::CreateDirectory($directory)
+    }
+    Write-Fixture (Join-Path $verification 'spec.json') '{}' $older
+    Write-Fixture (Join-Path $verification 'result.json') '{}' $older
+    Write-Fixture (Join-Path $operation 'intent.json') 'intent' $older
+    Write-Fixture (Join-Path $parked 'SENSITIVE_PARKED_FILE') 'synthetic contents' $newer
+    Write-Fixture (Join-Path $candidate 'registration.json') 'fixture' $older
+    Write-Fixture (Join-Path $evaluation 'suite.json') 'fixture' $older
+    $deepParked = $parked
+    for ($depth = 0; $depth -lt 15; $depth++) { $deepParked = Join-Path $deepParked 'nested' }
+    [void][IO.Directory]::CreateDirectory($deepParked)
+    Write-Fixture (Join-Path $deepParked 'retained.txt') 'deep' $older
+    $extended = Read-Inventory $extendedState -ReviewAfterDays 30 -IncludeRelatedStores
+    $related = $extended.relatedStorage
+    Assert-Inventory ($extended.scopes.Count -eq 2 -and $related.scopes.Count -eq 7 -and $related.complete -and
+        $related.unclassifiedTopLevelEntries -eq 0) 'Related inventory coverage or scope differs.'
+    $parkedRows = ($related.scopes | Where-Object store -ceq 'verification-quarantine').records
+    Assert-Inventory ($parkedRows.Count -eq 1 -and $parkedRows[0].id -ceq $secondId -and $parkedRows[0].fileCount -eq 3 -and
+        $parkedRows[0].logicalBytes -eq 28 -and $null -eq $parkedRows[0].PSObject.Properties['retentionReview']) 'Quarantine history footprint or review boundary differs.'
+    Assert-Inventory (($related.scopes | Where-Object store -ceq 'subscription-candidates').observedLogicalBytes -eq 7 -and
+        ($related.scopes | Where-Object store -ceq 'missing-evidence-evaluations').records[0].presentMarkers[0] -ceq 'suite.json') 'Workflow metadata was missed.'
+
+    [void][IO.Directory]::CreateDirectory((Join-Path $extendedState 'SENSITIVE_UNCLASSIFIED_STORE'))
+    New-FixtureLink (Join-Path $extendedState 'repair-evaluations') $other
+    New-FixtureLink (Join-Path $parked 'SENSITIVE_LINKED_STORE') $other
+    $extended = Read-Inventory $extendedState -ReviewAfterDays 30 -IncludeRelatedStores
+    $related = $extended.relatedStorage
+    $quarantineScope = $related.scopes | Where-Object store -ceq 'verification-quarantine'
+    Assert-Inventory (-not $related.complete -and $related.unclassifiedTopLevelEntries -eq 1 -and
+        $quarantineScope.coverage -ceq 'PARTIAL' -and $quarantineScope.observedLogicalBytes -eq 28 -and
+        ($related.scopes | Where-Object store -ceq 'repair-evaluations').coverage -ceq 'INVALID_STORE') 'Coverage concealed unknown or linked entries.'
+    Assert-Inventory ($extended.scopes[0].records[0].retentionReview.disposition -ceq 'REVIEW_AGE_REACHED') 'The related view changed verification age rules.'
+    Assert-Inventory (($extended | ConvertTo-Json -Depth 8) -cnotmatch 'SENSITIVE_|synthetic contents') 'Related inventory disclosed names or contents.'
 
     $deep = $other
     for ($depth = 0; $depth -lt 17; $depth++) { $deep = Join-Path $deep 'nested' }

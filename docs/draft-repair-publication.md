@@ -66,3 +66,31 @@ Java exits `0` for a confirmed or reconciled result, `3` for an incomplete or
 blocked operation, and `2` for an invalid invocation or inaccessible local
 configuration. The PowerShell wrapper warns for exit `3` and raises an error
 for exit `2`.
+
+## Review recorded publication actions
+
+After building the backend, set [the installation state directory](installation-state.md)
+and run the read-only report:
+
+```powershell
+./scripts/Get-PublicationActions.ps1
+```
+
+The JSON lists operations by ID from the selected installation's
+`repair-publications` store. Each readable journal shows the retained approval
+and expiry, whether a revocation marker is present, the recorded attempt time,
+and any create response and reconciliation. The original create response
+remains visible alongside a later reconciliation. A started attempt with no
+response or reconciliation shows `UNKNOWN`. The revocation marker carries no
+timestamp or actor identity.
+
+Store coverage and journal readability are separate fields. `PARTIAL` store
+coverage counts excluded entries without showing their names. The report lists
+`PENDING_WRITE`, `APPROVAL_UNAVAILABLE` and `INVALID_JOURNAL` rows with a null
+outcome. The scan stops if the store has more than 10,000 entries. Run the report
+while the installation is idle for a consistent snapshot.
+
+The command works offline and leaves the journals untouched. Its output omits
+repository and branch names, PR content and provider payloads. Publication
+records describe past actions. For current remote state, use the
+[published repair status check](published-repair-status.md).

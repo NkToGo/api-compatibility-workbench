@@ -151,6 +151,23 @@ class DraftRepairPublicationTest {
             assertEquals(RECONCILED, found.state());
             assertEquals(17, found.recovered().pull().number());
             assertArrayEquals(response, Files.readAllBytes(operation().resolve("publication-response.json")));
+            int callsBeforeReport = fixture.requests.size();
+            var report = PublicationActionReport.scan(state, clock);
+            var operation = report.operations().getFirst();
+            assertEquals(INTENT.operationId(), operation.operationId());
+            assertEquals(PublicationActionReport.JournalStatus.READABLE, operation.journalStatus());
+            assertEquals(RECONCILED, operation.recordedOutcome());
+            assertEquals(lost.attempt().startedAt(), operation.attemptRecordedAt());
+            assertEquals(NOW.toString(), operation.approval().recordedAt());
+            assertTrue(operation.approval().revocationMarkerObserved());
+            assertEquals(UNKNOWN, operation.createResponse().outcome());
+            assertEquals(503, operation.createResponse().httpStatus());
+            assertEquals(RECONCILED, operation.reconciliation().outcome());
+            assertEquals(found.recovered().recordedAt(), operation.reconciliation().recordedAt());
+            String metadata = GitHubJson.JSON.toJson(report);
+            for (String privateValue : java.util.List.of("PRIVATE_", TOKEN, "sample-owner", HEAD_SHA))
+                assertFalse(metadata.contains(privateValue));
+            assertEquals(callsBeforeReport, fixture.requests.size());
             assertEquals(1, creates(fixture));
             assertEquals(found.recovered(), publisher().publish(INTENT, local(BINDING), transport).recovered());
         }
@@ -201,6 +218,11 @@ class DraftRepairPublicationTest {
                 assertEquals(BUSY, publisher().publish(INTENT, local(BINDING), transport).state());
             }
             assertEquals(UNKNOWN, publisher().publish(INTENT, local(BINDING), transport).state());
+            var action = PublicationActionReport.scan(state, clock).operations().getFirst();
+            assertEquals(UNKNOWN, action.recordedOutcome());
+            assertEquals(started.startedAt(), action.attemptRecordedAt());
+            assertNull(action.createResponse());
+            assertNull(action.reconciliation());
             assertTrue(fixture.requests.isEmpty());
             fixture.replies.get(MINT).getAsJsonObject("permissions").addProperty("pull_requests", "read");
             reply(fixture, LIST_PATH, 200, "[" + pull() + "]");

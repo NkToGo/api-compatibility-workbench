@@ -110,6 +110,9 @@ A [model usage snapshot](docs/model-credential-broker.md#summarize-retained-usag
 reports recorded tokens, broker outcomes and usage gaps from one selected journal.
 An [optional rate card](docs/model-credential-broker.md#estimate-recorded-token-cost)
 adds a USD estimate for completed calls whose recorded requests and rates match.
+A [publication action report](docs/draft-repair-publication.md#review-recorded-publication-actions)
+shows retained approvals, attempts, create responses and reconciliations across
+one installation.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

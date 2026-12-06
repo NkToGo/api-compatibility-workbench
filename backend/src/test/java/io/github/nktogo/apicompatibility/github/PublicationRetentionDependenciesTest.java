@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
-import static io.github.nktogo.apicompatibility.github.PublicationRetentionDependencies.Coverage.*;
+import static io.github.nktogo.apicompatibility.github.PublicationJournals.Coverage.*;
 import static io.github.nktogo.apicompatibility.github.PublicationRetentionDependencies.Resolution.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,6 +51,32 @@ class PublicationRetentionDependenciesTest {
                 new PublicationRetentionDependencies.Dependency(OPERATION, null, LEGACY_APPROVAL),
                 new PublicationRetentionDependencies.Dependency(OTHER_OPERATION, null, APPROVAL_UNAVAILABLE)),
                 PublicationRetentionDependencies.scan(state, CLOCK).dependencies());
+    }
+
+    @Test void publicationActionReportKeepsPendingAndInvalidOperationsVisible() throws Exception {
+        writeApproval(OPERATION, 2, receipt(ID));
+        writeApproval(OTHER_OPERATION, 1, null);
+        Path pending = Files.createFile(journal(OPERATION).resolve("publication-started.json.pending"));
+        Files.createDirectory(state.resolve("repair-publications/PRIVATE_STORE_ENTRY"));
+        var report = PublicationActionReport.scan(state, CLOCK);
+        assertEquals(PARTIAL, report.coverage());
+        assertEquals(1, report.excludedEntries());
+        var first = report.operations().getFirst();
+        assertEquals(OPERATION, first.operationId());
+        assertEquals(PublicationActionReport.JournalStatus.PENDING_WRITE, first.journalStatus());
+        assertEquals(ISSUED.toString(), first.approval().recordedAt());
+        assertNull(first.recordedOutcome());
+        assertEquals(DraftRepairPublication.State.NOT_STARTED, report.operations().getLast().recordedOutcome());
+        assertFalse(GitHubJson.JSON.toJson(report).contains("PRIVATE_STORE_ENTRY"));
+
+        Files.delete(pending);
+        writeAttempt("d".repeat(64));
+        var invalid = PublicationActionReport.scan(state, CLOCK).operations().getFirst();
+        assertEquals(PublicationActionReport.JournalStatus.INVALID_JOURNAL, invalid.journalStatus());
+        assertEquals(first.approval(), invalid.approval());
+        assertNull(invalid.recordedOutcome());
+        assertFalse(Files.exists(journal(OPERATION).resolve("publication.lock")));
+        assertFalse(Files.exists(journal(OPERATION).resolve("approval.lock")));
     }
 
     @Test void distinguishesMissingAndChangedReceipt() throws Exception {

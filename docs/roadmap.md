@@ -646,6 +646,8 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    reports recorded tokens and unresolved usage for one selected broker journal.
    An [operator-supplied rate card](model-credential-broker.md#estimate-recorded-token-cost)
    adds a USD subtotal for completed calls with a matching request and rate.
+   The [publication action report](draft-repair-publication.md#review-recorded-publication-actions)
+   shows offline approval, attempt, response and reconciliation history with journal gaps.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.
 5. Publish an approved case gallery and complete an external installation trial.

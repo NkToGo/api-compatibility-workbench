@@ -150,13 +150,12 @@ public final class DraftRepairPublication {
         return attempt;
     }
 
-    static boolean hasConsistentRetainedJournal(Path directory, RepairPublicationApproval.Approval approval) throws IOException {
+    static Report readRetainedJournal(Path directory, RepairPublicationApproval.Approval approval) throws IOException {
         var attempt = readAttempt(directory);
-        if (attempt == null) return true;
-        if (!approval.operationId().equals(attempt.intent().operationId())
-                || !approval.bindingIdentity().equals(attempt.bindingIdentity())) return false;
-        retained(directory, attempt, null);
-        return true;
+        if (attempt == null) return new Report(State.NOT_STARTED, approval.operationId(), null, null, null, null, null, null);
+        GitHubJson.require(approval.operationId().equals(attempt.intent().operationId())
+                && approval.bindingIdentity().equals(attempt.bindingIdentity()));
+        return retained(directory, attempt, null);
     }
 
     private static Attempt readAttempt(Path directory) throws IOException {

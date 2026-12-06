@@ -108,6 +108,8 @@ An [explicit purge](docs/installation-state.md#permanently-delete-a-quarantined-
 can remove a quarantined workspace after fresh dependency checks and retain an audit record.
 A [model usage snapshot](docs/model-credential-broker.md#summarize-retained-usage)
 reports recorded tokens, broker outcomes and usage gaps from one selected journal.
+An [optional rate card](docs/model-credential-broker.md#estimate-recorded-token-cost)
+adds a USD estimate for completed calls whose recorded requests and rates match.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

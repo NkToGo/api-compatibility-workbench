@@ -128,6 +128,40 @@ the entry limit stops the report. An oversized record counts as an invalid
 journal. The report describes retained data from one directory and cannot
 authenticate it or reconcile charges with an invoice.
 
+### Estimate recorded token cost
+
+Supply a local rate card to estimate the USD subtotal for completed calls with
+matching requested models:
+
+```powershell
+./scripts/Get-ModelCallUsage.ps1 -BrokerDirectory $brokerDirectory -RateCard $rateCardPath
+```
+
+Both paths must be absolute. Enter USD per million input and output tokens
+using rates appropriate for the selected journal. This example uses a
+fictional model and rates:
+
+```csv
+model,inputUsdPerMillion,outputUsdPerMillion
+gpt-example,1.25,7.50
+```
+
+Use UTF-8 without a BOM and one unquoted row per exact model name. The file
+accepts up to 100 unique rows and 16 KiB, with up to six decimal places per rate.
+The command calculates each completed call's subtotal from its recorded token
+counts and the two rates. It rebuilds the request locally to check its fingerprint
+against the start marker before using its requested model. Older requests can
+remain unpriced if their original encoding can no longer be reproduced.
+
+`costEstimate` records the rate card's SHA-256, priced journal count, and counts
+of completed calls with an unbound request or missing rate. Usage gaps and
+excluded entries also set `hasCoverageGaps`. When no calls can be priced,
+the report omits `estimatedSubtotalUsd`. The subtotal applies the supplied
+input rate to every recorded input token. The journal lacks complete cache,
+billing tier and account charge information. Compare the estimate with provider
+billing records for actual charges. This also leaves the usage-only report
+available without any rate input.
+
 ## Limits and verification
 
 This is a trusted single-host component, not a public endpoint, user-authentication

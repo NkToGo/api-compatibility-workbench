@@ -2,6 +2,7 @@ package io.github.nktogo.apicompatibility.runner;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.sun.net.httpserver.HttpServer;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
 class ModelCallBrokerTest {
+    private static final String RATE_HEADER = "model,inputUsdPerMillion,outputUsdPerMillion\n";
     @TempDir Path root;
     private HttpServer server;
     private final AtomicInteger calls = new AtomicInteger();
@@ -100,6 +102,52 @@ class ModelCallBrokerTest {
         assertEquals(BigInteger.ZERO, report.recordedInputTokens());
         assertEquals(BigInteger.ZERO, report.recordedOutputTokens());
         assertEquals(1, calls.get());
+    }
+
+    @Test void usageEstimatePricesOnlyCompletedCallsWithBoundRequestsAndSelectedRates() throws Exception {
+        reply(200, RESPONSE);
+        Path journal = Files.createDirectory(root.resolve("broker"));
+        var broker = new ModelCallBroker(journal, () -> KEY, new ModelHttpTransport(
+                URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/responses"), Duration.ofSeconds(5)),
+                Clock.systemUTC());
+        String priced = register(broker);
+        String unbound = register(broker);
+        String noRate = broker.register(new ModelCallBroker.Request("gpt-unpriced", "approved input", 128), Duration.ofMinutes(1));
+        for (String id : List.of(priced, unbound, noRate)) assertEquals("COMPLETED", broker.execute(id));
+        Path unboundRequest = journal.resolve(unbound).resolve("request.json");
+        Files.writeString(unboundRequest, Files.readString(unboundRequest).replace("gpt-test", "gpt-other"));
+
+        Path card = root.resolve("rates.csv");
+        String cardContent = RATE_HEADER + "gpt-test,1.25,7.50\ngpt-other,1,1\n";
+        Files.writeString(card, cardContent);
+        var report = ModelCallUsage.scan(journal, ModelCallUsage.Rates.read(card));
+        assertEquals(3, report.statusCounts().get(ModelCallUsage.Status.COMPLETED));
+        assertEquals(BigInteger.valueOf(30), report.recordedInputTokens());
+        assertEquals(0, report.unresolvedUsageJournals());
+        var estimate = report.costEstimate();
+        assertEquals(0, new BigDecimal("0.0000275").compareTo(estimate.estimatedSubtotalUsd()));
+        assertEquals(CaseInputs.hash(cardContent.getBytes(StandardCharsets.UTF_8)), estimate.rateCardSha256());
+        assertEquals(1, estimate.pricedJournals());
+        assertEquals(1, estimate.completedWithoutBoundRequest());
+        assertEquals(1, estimate.completedWithoutRate());
+        assertTrue(estimate.hasCoverageGaps());
+        assertFalse(CaseInputs.JSON.toJson(ModelCallUsage.scan(journal)).contains("costEstimate"));
+        assertFalse(CaseInputs.JSON.toJson(report).contains("approved input"));
+        assertEquals(3, calls.get());
+
+        Files.writeString(card, RATE_HEADER + "gpt-other,1,1\n");
+        var unpriced = ModelCallUsage.scan(journal, ModelCallUsage.Rates.read(card)).costEstimate();
+        assertEquals(0, unpriced.pricedJournals());
+        assertNull(unpriced.estimatedSubtotalUsd());
+        assertTrue(unpriced.hasCoverageGaps());
+    }
+
+    @Test void rateCardRejectsAmbiguousOrInvalidRates() throws Exception {
+        Path card = root.resolve("rates.csv");
+        for (String rows : List.of("gpt-test,1,2\ngpt-test,2,3", "gpt-test,-1,2", "gpt-test,1,2e0", "gpt-test,1,,2")) {
+            Files.writeString(card, RATE_HEADER + rows);
+            assertThrows(IllegalArgumentException.class, () -> ModelCallUsage.Rates.read(card));
+        }
     }
 
     @Test void invoiceTransportBindsStrictFunctionAndRetainsNoPrivateReasoning() throws Exception {

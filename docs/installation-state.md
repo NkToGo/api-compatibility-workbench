@@ -434,3 +434,40 @@ It exercises invalid paths, linked ancestors and the legacy default. It runs the
 actual approval command against the same operation ID in two temporary journals,
 checking that the configured installation selects which record can be revoked.
 The check uses local synthetic records and no GitHub or model calls.
+
+## Summarize operational metrics
+
+After building the backend, set `WORKBENCH_INSTALLATION_STATE_DIRECTORY` and
+run the local snapshot:
+
+```powershell
+./scripts/Get-InstallationMetrics.ps1
+```
+
+The JSON combines aggregates from the [verification inventory](#inventory-retained-verification-and-publication-records)
+and [publication action report](draft-repair-publication.md#review-recorded-publication-actions).
+Each section includes its source scan time and coverage. Run the command while
+installation writers are idle. The two scans run sequentially and describe the
+retained data they observe. The command emits only aggregate data and makes no
+remote calls.
+
+`verificationStorage` reports observed workspaces, files, logical bytes and
+cancellation markers. Each observed workspace contributes to one marker count.
+A workspace without a registration marker is counted in
+`REGISTRATION_MARKER_MISSING`, even if it has a result file. With registration
+present, the result marker takes precedence over the start marker. Result
+markers include failed and interrupted executions. Use the
+[selected verification check](#check-one-retained-verification) for receipt
+integrity and the recorded execution outcome.
+
+`publicationHistory` counts all recognized operation journals by readability.
+Only readable journals contribute to recorded outcome counts.
+`uncertainCreateResponses` includes uncertain original responses that were
+later reconciled. `attemptsWithoutCreateResponse` includes recorded attempts
+with no original response, including attempts recovered through reconciliation.
+The history also counts retained approval revocation markers.
+
+An `ABSENT` store reports zero observed entries. With `PARTIAL` or
+`INVALID_STORE` coverage, interpret counts within the observed inventory.
+These gauges reflect retained records at scan time and can decrease when
+records are moved or removed.

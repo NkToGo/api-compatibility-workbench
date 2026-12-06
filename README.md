@@ -113,6 +113,8 @@ adds a USD estimate for completed calls whose recorded requests and rates match.
 A [publication action report](docs/draft-repair-publication.md#review-recorded-publication-actions)
 shows retained approvals, attempts, create responses and reconciliations across
 one installation.
+An [installation metrics snapshot](docs/installation-state.md#summarize-operational-metrics)
+counts retained verification markers and publication outcomes with scan coverage.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

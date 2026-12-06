@@ -7,6 +7,7 @@ $variable = 'WORKBENCH_INSTALLATION_STATE_DIRECTORY'
 $original = [Environment]::GetEnvironmentVariable($variable)
 $temporary = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('acw-publication-review-' + [Guid]::NewGuid().ToString('N'))))
 $inventory = Join-Path $PSScriptRoot 'Get-InstallationRetentionInventory.ps1'
+$metricsCommand = Join-Path $PSScriptRoot 'Get-InstallationMetrics.ps1'
 $selectedReview = Join-Path $PSScriptRoot 'Get-VerificationRetentionReview.ps1'
 $cleanupPreview = Join-Path $PSScriptRoot 'Get-VerificationCleanupPreview.ps1'
 $quarantine = Join-Path $PSScriptRoot 'Set-VerificationQuarantine.ps1'
@@ -105,6 +106,9 @@ try {
     Assert-Review ($report.publicationDependencyReview.complete -and
         $report.publicationDependencyReview.scan.coverage -ceq 'ABSENT' -and
         (Read-Disposition $report $unreferenced) -ceq 'REVIEW_AGE_REACHED') 'An absent publication store changed the age review.'
+    $metrics = & $metricsCommand | ConvertFrom-Json
+    Assert-Review ($metrics.publicationHistory.coverage -ceq 'ABSENT' -and $metrics.publicationHistory.observedOperations -eq 0 -and
+        $metrics.verificationStorage.workspaceMarkerCounts.WITH_RESULT_MARKER -eq 4) 'An absent store or interrupted result was miscounted.'
 
     $receipt = Join-Path $temporary "verifications/$referenced/result.json"
     $digest = (Get-FileHash -LiteralPath $receipt -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -228,7 +232,41 @@ try {
         $report.publicationDependencyReview.scan.coverage -ceq 'PARTIAL' -and
         (Read-Disposition $report $unreferenced) -ceq 'HOLD_INVENTORY_GAP') 'A partial inventory produced a review candidate.'
     Assert-Review ((Read-SelectedReview $unreferenced).disposition -ceq 'HOLD_INVENTORY_GAP') 'The selected review ignored inventory coverage.'
-    'Publication-aware inventory and selected retention review verified against isolated local records.'
+
+    $startedWorkspace = Join-Path $temporary "verifications/$missing"
+    $waitingWorkspace = Join-Path $temporary 'verifications/verification-88888888-8888-8888-8888-888888888888'
+    $missingRegistration = Join-Path $temporary 'verifications/verification-99999999-9999-9999-9999-999999999999'
+    foreach ($workspace in @($startedWorkspace, $waitingWorkspace, $missingRegistration)) {
+        [void][IO.Directory]::CreateDirectory($workspace)
+    }
+    [IO.File]::WriteAllText((Join-Path $startedWorkspace 'spec.json'), '{}')
+    [IO.File]::WriteAllText((Join-Path $startedWorkspace 'started.json'), '{}')
+    [IO.File]::WriteAllText((Join-Path $startedWorkspace 'cancel.request'), '')
+    [IO.File]::WriteAllText((Join-Path $waitingWorkspace 'spec.json'), '{}')
+    [IO.File]::WriteAllText((Join-Path $missingRegistration 'result.json'), '{}')
+    [void][IO.Directory]::CreateDirectory((Join-Path $temporary 'verifications/PRIVATE_UNKNOWN_ENTRY'))
+    [IO.File]::WriteAllText((Join-Path $temporary "repair-publications/$firstOperation/publication-started.json.pending"), '{}')
+    [IO.File]::WriteAllText((Join-Path $temporary "repair-publications/$secondOperation/publication-response.json"), 'PRIVATE_INVALID_RESPONSE')
+    [IO.File]::WriteAllText((Join-Path $temporary "repair-publications/$legacyOperation/approval.revoked"), '')
+
+    $beforeMetrics = Get-ChildItem -LiteralPath $temporary -Recurse -File | Sort-Object FullName | Get-FileHash
+    $metricsJson = & $metricsCommand
+    $metrics = $metricsJson | ConvertFrom-Json
+    $storage = $metrics.verificationStorage
+    $counts = $storage.workspaceMarkerCounts
+    Assert-Review ($metrics.formatVersion -eq 1 -and $storage.coverage -ceq 'PARTIAL' -and $storage.observedWorkspaces -eq 7 -and
+        $storage.excludedTopLevelEntries -eq 1 -and $storage.observedLogicalBytes -gt 0 -and $storage.cancellationMarkers -eq 1 -and
+        $counts.WITH_RESULT_MARKER -eq 4 -and $counts.STARTED_WITHOUT_RESULT_MARKER -eq 1 -and
+        $counts.REGISTERED_WITHOUT_START_OR_RESULT_MARKER -eq 1 -and $counts.REGISTRATION_MARKER_MISSING -eq 1) 'Verification metrics lost a marker or coverage gap.'
+    $history = $metrics.publicationHistory
+    Assert-Review ($history.coverage -ceq 'PARTIAL' -and $history.excludedEntries -eq 1 -and $history.observedOperations -eq 3 -and
+        $history.journalStatusCounts.READABLE -eq 1 -and $history.journalStatusCounts.PENDING_WRITE -eq 1 -and
+        $history.journalStatusCounts.INVALID_JOURNAL -eq 1 -and $history.recordedOutcomeCounts.NOT_STARTED -eq 1 -and
+        $history.recordedOutcomeCounts.UNKNOWN -eq 0 -and $history.approvalRevocationMarkers -eq 1) 'Publication metrics conflated unreadable journals and recorded outcomes.'
+    Assert-Review ($metricsJson -cnotmatch "PRIVATE_|$firstOperation|$referenced") 'Metrics disclosed a record ID or content.'
+    $afterMetrics = Get-ChildItem -LiteralPath $temporary -Recurse -File | Sort-Object FullName | Get-FileHash
+    Assert-Review (-not (Compare-Object $beforeMetrics $afterMetrics -Property Hash,Path)) 'Metrics changed a retained record.'
+    'Publication-aware retention and installation metrics verified against isolated local records.'
 } finally {
     if ($null -eq $original) { [Environment]::SetEnvironmentVariable($variable, [NullString]::Value) }
     else { [Environment]::SetEnvironmentVariable($variable, $original) }

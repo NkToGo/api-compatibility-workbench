@@ -299,7 +299,6 @@ try {
     [Environment]::SetEnvironmentVariable($variable, $temporary)
     $afterMetrics = Get-ChildItem -LiteralPath $temporary -Recurse -File | Sort-Object FullName | Get-FileHash
     Assert-Review (-not (Compare-Object $beforeMetrics $afterMetrics -Property Hash,Path)) 'Metrics changed a retained record.'
-    'Publication-aware retention, installation metrics and alerts verified against isolated local records.'
 } finally {
     if ($null -eq $original) { [Environment]::SetEnvironmentVariable($variable, [NullString]::Value) }
     else { [Environment]::SetEnvironmentVariable($variable, $original) }
@@ -311,3 +310,6 @@ try {
         Remove-Item -LiteralPath $temporary -Recurse -Force
     }
 }
+'Publication-aware retention, installation metrics and alerts verified against isolated local records.'
+# The final probe intentionally returns 2. Report the assertions' outcome to the caller.
+exit 0

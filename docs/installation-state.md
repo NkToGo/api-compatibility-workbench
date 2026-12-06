@@ -471,3 +471,35 @@ An `ABSENT` store reports zero observed entries. With `PARTIAL` or
 `INVALID_STORE` coverage, interpret counts within the observed inventory.
 These gauges reflect retained records at scan time and can decrease when
 records are moved or removed.
+
+## Check operational alerts
+
+With the same installation setting, run the check once with plain PowerShell
+or from a monitoring runner:
+
+```powershell
+pwsh -NoProfile -File ./scripts/Get-InstallationAlerts.ps1
+```
+
+The check collects fresh metrics, emits JSON to stdout and returns one of
+these exit codes:
+
+| Exit code | Status | Meaning |
+| --- | --- | --- |
+| 0 | `CLEAR` | None of the enabled rules fired for the observed records. |
+| 3 | `ATTENTION_REQUIRED` | Inspect the listed alert codes and accompanying metrics. |
+| 2 | `SCAN_FAILED` | Metrics are unavailable. Run the metrics command directly for diagnostics. |
+
+| Alert code | What to check |
+| --- | --- |
+| `VERIFICATION_SCAN_INCOMPLETE`, `PUBLICATION_SCAN_INCOMPLETE` | Review the corresponding store's coverage and exclusions. Counts describe the records the scan could observe. |
+| `VERIFICATION_REGISTRATION_MISSING` | Inspect the workspace registration markers in the verification inventory. |
+| `PUBLICATION_JOURNAL_NEEDS_REVIEW` | Inspect pending writes, unavailable approvals and invalid journals in the publication action report. |
+| `PUBLICATION_OUTCOME_UNKNOWN` | Review operations whose recorded outcome remains unknown. A retained reconciliation resolves this alert for that operation. |
+| `VERIFICATION_STORAGE_LIMIT_REACHED` | Observed verification storage reached the supplied `-VerificationStorageLimitBytes`. The limit measures logical bytes. |
+| `VERIFICATION_STARTED_WITHOUT_RESULT_LIMIT_REACHED` | Workspaces with a start marker and no result reached the supplied `-StartedWithoutResultLimit`. Check whether those workers are active before recovering them. |
+
+Each threshold takes a positive integer and fires at or above its value.
+Omitting a threshold disables its rule. A partial scan can still show observed
+threshold breaches alongside a coverage alert. The command evaluates the
+snapshot locally. Scheduling and alert delivery belong to the monitoring runner.

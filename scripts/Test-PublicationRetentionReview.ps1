@@ -8,6 +8,8 @@ $original = [Environment]::GetEnvironmentVariable($variable)
 $temporary = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('acw-publication-review-' + [Guid]::NewGuid().ToString('N'))))
 $inventory = Join-Path $PSScriptRoot 'Get-InstallationRetentionInventory.ps1'
 $metricsCommand = Join-Path $PSScriptRoot 'Get-InstallationMetrics.ps1'
+$alertsCommand = Join-Path $PSScriptRoot 'Get-InstallationAlerts.ps1'
+. (Join-Path $PSScriptRoot 'InstallationAlertRules.ps1')
 $selectedReview = Join-Path $PSScriptRoot 'Get-VerificationRetentionReview.ps1'
 $cleanupPreview = Join-Path $PSScriptRoot 'Get-VerificationCleanupPreview.ps1'
 $quarantine = Join-Path $PSScriptRoot 'Set-VerificationQuarantine.ps1'
@@ -109,6 +111,9 @@ try {
     $metrics = & $metricsCommand | ConvertFrom-Json
     Assert-Review ($metrics.publicationHistory.coverage -ceq 'ABSENT' -and $metrics.publicationHistory.observedOperations -eq 0 -and
         $metrics.verificationStorage.workspaceMarkerCounts.WITH_RESULT_MARKER -eq 4) 'An absent store or interrupted result was miscounted.'
+    $clearAlerts = & $alertsCommand | ConvertFrom-Json
+    Assert-Review ($LASTEXITCODE -eq 0 -and $clearAlerts.status -ceq 'CLEAR' -and
+        $clearAlerts.alertCodes.Count -eq 0) 'An idle installation with an absent publication store raised an alert.'
 
     $receipt = Join-Path $temporary "verifications/$referenced/result.json"
     $digest = (Get-FileHash -LiteralPath $receipt -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -264,9 +269,37 @@ try {
         $history.journalStatusCounts.INVALID_JOURNAL -eq 1 -and $history.recordedOutcomeCounts.NOT_STARTED -eq 1 -and
         $history.recordedOutcomeCounts.UNKNOWN -eq 0 -and $history.approvalRevocationMarkers -eq 1) 'Publication metrics conflated unreadable journals and recorded outcomes.'
     Assert-Review ($metricsJson -cnotmatch "PRIVATE_|$firstOperation|$referenced") 'Metrics disclosed a record ID or content.'
+
+    $limits = @{ VerificationStorageLimitBytes = $storage.observedLogicalBytes; StartedWithoutResultLimit = 1 }
+    $alertsJson = & $alertsCommand @limits
+    $alertExitCode = $LASTEXITCODE
+    $alerts = $alertsJson | ConvertFrom-Json
+    $expectedCodes = @('VERIFICATION_SCAN_INCOMPLETE', 'PUBLICATION_SCAN_INCOMPLETE', 'VERIFICATION_REGISTRATION_MISSING',
+        'PUBLICATION_JOURNAL_NEEDS_REVIEW', 'VERIFICATION_STORAGE_LIMIT_REACHED', 'VERIFICATION_STARTED_WITHOUT_RESULT_LIMIT_REACHED')
+    Assert-Review ($alertExitCode -eq 3 -and $alerts.formatVersion -eq 1 -and $alerts.status -ceq 'ATTENTION_REQUIRED' -and
+        ($alerts.alertCodes -join ',') -ceq ($expectedCodes -join ',') -and
+        $alerts.metrics.publicationHistory.coverage -ceq 'PARTIAL') 'Alerts lost incomplete scans, journal issues or an inclusive threshold.'
+    Assert-Review ($alertsJson -cnotmatch "PRIVATE_|$firstOperation|$referenced") 'Alerts disclosed a record ID or content.'
+
+    $history.uncertainCreateResponses = 1
+    $history.recordedOutcomeCounts.NOT_STARTED = 0
+    $history.recordedOutcomeCounts.RECONCILED = 1
+    $codes = @(Get-InstallationAlertCodes -Metrics $metrics)
+    Assert-Review (($codes -join ',') -ceq ($expectedCodes[0..3] -join ',')) 'A reconciled response or an omitted threshold raised an alert.'
+    $history.recordedOutcomeCounts.RECONCILED = 0
+    $history.recordedOutcomeCounts.UNKNOWN = 1
+    $codes = @(Get-InstallationAlertCodes -Metrics $metrics -VerificationStorageLimitBytes ($storage.observedLogicalBytes + 1) -StartedWithoutResultLimit 2)
+    Assert-Review (($codes -join ',') -ceq (($expectedCodes[0..3] + 'PUBLICATION_OUTCOME_UNKNOWN') -join ',')) 'An unknown final outcome or an unmet threshold was misclassified.'
+
+    [Environment]::SetEnvironmentVariable($variable, [NullString]::Value)
+    $failedAlerts = & $alertsCommand | ConvertFrom-Json
+    Assert-Review ($LASTEXITCODE -eq 2 -and $failedAlerts.status -ceq 'SCAN_FAILED' -and
+        $failedAlerts.alertCodes.Count -eq 1 -and $failedAlerts.alertCodes[0] -ceq 'METRICS_SCAN_FAILED' -and
+        $null -eq $failedAlerts.PSObject.Properties['metrics']) 'An unavailable metrics scan was treated as a measured state.'
+    [Environment]::SetEnvironmentVariable($variable, $temporary)
     $afterMetrics = Get-ChildItem -LiteralPath $temporary -Recurse -File | Sort-Object FullName | Get-FileHash
     Assert-Review (-not (Compare-Object $beforeMetrics $afterMetrics -Property Hash,Path)) 'Metrics changed a retained record.'
-    'Publication-aware retention and installation metrics verified against isolated local records.'
+    'Publication-aware retention, installation metrics and alerts verified against isolated local records.'
 } finally {
     if ($null -eq $original) { [Environment]::SetEnvironmentVariable($variable, [NullString]::Value) }
     else { [Environment]::SetEnvironmentVariable($variable, $original) }

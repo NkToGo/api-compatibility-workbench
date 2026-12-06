@@ -650,6 +650,8 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    shows offline approval, attempt, response and reconciliation history with journal gaps.
    The [installation metrics snapshot](installation-state.md#summarize-operational-metrics)
    aggregates verification markers, storage and publication outcomes with scan coverage.
+   An [installation alert check](installation-state.md#check-operational-alerts)
+   evaluates that snapshot with scan and journal rules and optional operator thresholds.
 3. Complete deployment automation, backups and restoration exercises.
 4. Document installation, updates and incident handling.
 5. Publish an approved case gallery and complete an external installation trial.

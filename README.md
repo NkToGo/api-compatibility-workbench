@@ -115,6 +115,8 @@ shows retained approvals, attempts, create responses and reconciliations across
 one installation.
 An [installation metrics snapshot](docs/installation-state.md#summarize-operational-metrics)
 counts retained verification markers and publication outcomes with scan coverage.
+An [installation alert check](docs/installation-state.md#check-operational-alerts)
+flags scan gaps, unresolved publications and operator-selected thresholds.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

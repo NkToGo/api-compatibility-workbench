@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** Bounded backup and offline verification of a quiescent installation. */
+/** Bounded backup, offline verification and isolated restoration of installation state. */
 final class InstallationStateBackup {
     private static final int ENTRY_LIMIT = 100_000;
     private static final int DEPTH_LIMIT = 32;
@@ -49,11 +49,7 @@ final class InstallationStateBackup {
                     "Store credentials outside the installation state");
         }
 
-        if (Files.getFileStore(backup.getParent()).supportsFileAttributeView("posix")) {
-            Files.createDirectory(backup, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        } else {
-            Files.createDirectory(backup);
-        }
+        createPrivateDirectory(backup);
         Path copy = Files.createDirectory(backup.resolve(STATE));
         Manifest recorded = capture(state, copy);
         CaseInputs.require(recorded.equals(capture(copy, null)) && recorded.equals(capture(state, null)),
@@ -64,7 +60,35 @@ final class InstallationStateBackup {
     }
 
     static Summary verify(Path backupArgument, String expectedDigest) throws IOException {
+        return verifiedManifest(selectedPath(backupArgument), expectedDigest).summary("VERIFIED", expectedDigest);
+    }
+
+    static Summary restore(Path backupArgument, Path checkoutArgument, Path restoreArgument, Path liveState,
+                           String expectedDigest) throws IOException {
         Path backup = selectedPath(backupArgument);
+        Path checkout = selectedPath(checkoutArgument), restore = selectedPath(restoreArgument);
+        physicalDirectory(checkout);
+        physicalDirectory(restore.getParent());
+        requireSeparate(restore, checkout);
+        requireSeparate(restore, backup);
+        if (liveState != null) {
+            Path live = selectedPath(liveState);
+            requireSeparate(restore, live);
+            if (Files.exists(live)) requireSeparate(restore, live.toRealPath());
+        }
+
+        Manifest recorded = verifiedManifest(backup, expectedDigest);
+        createPrivateDirectory(restore);
+        Path staging = createPrivateDirectory(restore.resolve("state.pending"));
+        Manifest copied = capture(backup.resolve(STATE), staging);
+        CaseInputs.require(recorded.equals(copied) && recorded.equals(capture(staging, null)),
+                "The backup changed or its records could not be restored");
+        DurableExecution.publishMetadata(restore.resolve(MANIFEST), recorded.bytes());
+        Files.move(staging, restore.resolve(STATE), StandardCopyOption.ATOMIC_MOVE);
+        return recorded.summary("RESTORED", expectedDigest);
+    }
+
+    private static Manifest verifiedManifest(Path backup, String expectedDigest) throws IOException {
         physicalDirectory(backup);
         CaseInputs.require(expectedDigest != null && expectedDigest.matches("[0-9a-f]{64}"), "Select the expected manifest SHA-256");
         try (var entries = Files.newDirectoryStream(backup)) {
@@ -80,7 +104,7 @@ final class InstallationStateBackup {
         try (var input = Files.newInputStream(manifestFile, LinkOption.NOFOLLOW_LINKS)) {
             CaseInputs.require(Arrays.equals(manifest, input.readNBytes(manifest.length + 1)), "The retained manifest differs");
         }
-        return observed.summary("VERIFIED", expectedDigest);
+        return observed;
     }
 
     private static Path selectedPath(Path path) {
@@ -95,6 +119,13 @@ final class InstallationStateBackup {
 
     private static void requireSeparate(Path left, Path right) {
         CaseInputs.require(!left.startsWith(right) && !right.startsWith(left), "Backup, checkout and state must be separate");
+    }
+
+    private static Path createPrivateDirectory(Path path) throws IOException {
+        if (Files.getFileStore(path.getParent()).supportsFileAttributeView("posix")) {
+            return Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        }
+        return Files.createDirectory(path);
     }
 
     private static Manifest capture(Path tree, Path destination) throws IOException {
@@ -181,6 +212,11 @@ final class InstallationStateBackup {
                 case "verify" -> {
                     CaseInputs.require(args.length == 3, "Expected backup path and manifest SHA-256");
                     yield verify(Path.of(args[1]), args[2]);
+                }
+                case "restore" -> {
+                    CaseInputs.require(args.length == 5, "Expected backup, checkout, restore path and manifest SHA-256");
+                    String live = System.getenv("WORKBENCH_INSTALLATION_STATE_DIRECTORY");
+                    yield restore(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]), live == null ? null : Path.of(live), args[4]);
                 }
                 default -> throw new IllegalArgumentException("Invalid backup action");
             };

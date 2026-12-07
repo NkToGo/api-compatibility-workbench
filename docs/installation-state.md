@@ -148,6 +148,37 @@ copy can leave a partial directory without a complete manifest. Use a new
 destination for a retry. The command checks a quiescent copy and requires the
 operator to keep writers stopped throughout capture.
 
+### Restore into a separate installation
+
+Select the backup directory, its separately retained manifest digest, and a
+new absolute restore directory under an existing, access-controlled local
+parent. Keep the restore directory separate from the backup, the checkout,
+and any currently configured installation.
+
+```powershell
+./scripts/Restore-InstallationState.ps1 -BackupDirectory $backupPath -RestoreDirectory $restorePath -ManifestSha256 $manifestSha256
+```
+
+The command verifies the backup before creating the destination, compares
+the restored copy with the manifest, and publishes the new `state` directory
+with an atomic rename. A failed copy can leave `state.pending` for diagnosis.
+Select a new restore directory for a retry. The command leaves the configured
+installation selection in place.
+
+After a `RESTORED` result, point a separate operator session at
+`Join-Path $restorePath 'state'` and run the [installation metrics
+snapshot](#summarize-operational-metrics) and [publication dependency
+scan](#scan-publication-verification-dependencies). Use
+`Backup-InstallationState.ps1 -BackupDirectory $restorePath -VerifyManifestSha256 $manifestSha256`
+to check the restored copy before operating on it.
+
+The restore exercise reopens a verification receipt, an interrupted result,
+and retained publication references on the new installation. Cleanup previews
+bind to the installation path and require fresh review after relocation.
+Before enabling writers, check permissions and reconcile external changes
+since the backup. Retire original writers before switching to the recovered
+installation so both installations cannot act on the same historical state.
+
 ## Inventory retained verification and publication records
 
 Set `WORKBENCH_INSTALLATION_STATE_DIRECTORY` to the installation you want to

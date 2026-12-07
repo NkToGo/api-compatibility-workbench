@@ -5,7 +5,8 @@ param()
 $ErrorActionPreference = 'Stop'
 $variable = 'WORKBENCH_INSTALLATION_STATE_DIRECTORY'
 $original = [Environment]::GetEnvironmentVariable($variable)
-$temporary = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('acw-publication-review-' + [Guid]::NewGuid().ToString('N'))))
+$fixtureRoot = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) ('acw-publication-review-' + [Guid]::NewGuid().ToString('N'))))
+$temporary = Join-Path $fixtureRoot 'original installation'
 $inventory = Join-Path $PSScriptRoot 'Get-InstallationRetentionInventory.ps1'
 $metricsCommand = Join-Path $PSScriptRoot 'Get-InstallationMetrics.ps1'
 $alertsCommand = Join-Path $PSScriptRoot 'Get-InstallationAlerts.ps1'
@@ -13,6 +14,8 @@ $alertsCommand = Join-Path $PSScriptRoot 'Get-InstallationAlerts.ps1'
 $selectedReview = Join-Path $PSScriptRoot 'Get-VerificationRetentionReview.ps1'
 $cleanupPreview = Join-Path $PSScriptRoot 'Get-VerificationCleanupPreview.ps1'
 $quarantine = Join-Path $PSScriptRoot 'Set-VerificationQuarantine.ps1'
+$backupCommand = Join-Path $PSScriptRoot 'Backup-InstallationState.ps1'
+$restoreCommand = Join-Path $PSScriptRoot 'Restore-InstallationState.ps1'
 $referenced = 'verification-11111111-1111-1111-1111-111111111111'
 $unreferenced = 'verification-22222222-2222-2222-2222-222222222222'
 $recent = 'verification-33333333-3333-3333-3333-333333333333'
@@ -148,6 +151,31 @@ try {
     $preview = Read-CleanupPreview $unreferenced
     Assert-Review ($null -eq $preview.blocker -and $preview.preview.previewSha256 -cmatch '^[0-9a-f]{64}$' -and
         $preview.preview.binding.receiptSha256 -ceq $selectedDigest -and $preview.preview.fileCount -eq 3) 'Expected a receipt-bound cleanup preview.'
+
+    $backupPath = Join-Path $fixtureRoot 'backup'
+    $restorePath = Join-Path $fixtureRoot 'restore'
+    $backupReceipt = & $backupCommand -BackupDirectory $backupPath | ConvertFrom-Json
+    $restored = & $restoreCommand -BackupDirectory $backupPath -RestoreDirectory $restorePath -ManifestSha256 $backupReceipt.manifestSha256 | ConvertFrom-Json
+    Assert-Review ($restored.status -ceq 'RESTORED' -and $restored.manifestSha256 -ceq $backupReceipt.manifestSha256 -and
+        [Environment]::GetEnvironmentVariable($variable) -ceq $temporary) 'Restore did not retain the verified backup or altered the selected installation.'
+    [Environment]::SetEnvironmentVariable($variable, (Join-Path $restorePath 'state'))
+    try {
+        $restoredReview = Read-SelectedReview $referenced
+        $restoredInterrupted = Read-SelectedReview $interrupted
+        $restoredPreview = Read-CleanupPreview $unreferenced
+        $restoredMetrics = & $metricsCommand | ConvertFrom-Json
+        Assert-Review ($restoredReview.disposition -ceq 'HOLD_PUBLICATION_REFERENCE' -and
+            $restoredReview.record.receiptSha256 -ceq $digest -and $restoredReview.record.integrity -ceq 'MATCHED' -and
+            $restoredReview.publicationDependenciesComplete -and
+            ($restoredReview.ageReview.publicationOperationIds -join ',') -ceq "$firstOperation,$secondOperation") 'Restored publication evidence lost its hold or receipt.'
+        Assert-Review ($restoredInterrupted.record.outcome.status -ceq 'INTERRUPTED' -and
+            $restoredInterrupted.disposition -ceq 'HOLD_RECORDED_OUTCOME' -and
+            $restoredMetrics.publicationHistory.recordedOutcomeCounts.NOT_STARTED -eq 2) 'The restore exercise changed a recorded outcome.'
+        Assert-Review ($null -eq $restoredPreview.blocker -and
+            $restoredPreview.preview.binding.workspaceSha256 -ceq $preview.preview.binding.workspaceSha256 -and
+            $restoredPreview.preview.binding.installationSha256 -cne $preview.preview.binding.installationSha256) 'Restore did not preserve the workspace with a new installation identity.'
+    } finally { [Environment]::SetEnvironmentVariable($variable, $temporary) }
+
     Assert-Review ((Read-CleanupPreview $unreferenced).preview.previewSha256 -ceq $preview.preview.previewSha256 -and
         (Read-CleanupPreview $unreferenced 31).preview.previewSha256 -cne $preview.preview.previewSha256) 'Preview identity was unstable or ignored the cutoff.'
     $auxiliary = Join-Path $temporary "verifications/$unreferenced/auxiliary.txt"
@@ -302,14 +330,14 @@ try {
 } finally {
     if ($null -eq $original) { [Environment]::SetEnvironmentVariable($variable, [NullString]::Value) }
     else { [Environment]::SetEnvironmentVariable($variable, $original) }
-    if (Test-Path -LiteralPath $temporary) {
-        if ((Resolve-Path -LiteralPath $temporary).Path -cne $temporary -or
-            (Get-Item -LiteralPath $temporary).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    if (Test-Path -LiteralPath $fixtureRoot) {
+        if ((Resolve-Path -LiteralPath $fixtureRoot).Path -cne $fixtureRoot -or
+            (Get-Item -LiteralPath $fixtureRoot).Attributes -band [IO.FileAttributes]::ReparsePoint) {
             throw 'Unexpected test directory identity.'
         }
-        Remove-Item -LiteralPath $temporary -Recurse -Force
+        Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
     }
 }
-'Publication-aware retention, installation metrics and alerts verified against isolated local records.'
+'Publication-aware retention, installation restore, metrics and alerts verified against isolated local records.'
 # The final probe intentionally returns 2. Report the assertions' outcome to the caller.
 exit 0

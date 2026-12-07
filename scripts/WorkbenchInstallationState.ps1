@@ -1,3 +1,10 @@
+function Assert-WorkbenchLocalPath([string]$Path) {
+    if (-not [IO.Path]::IsPathFullyQualified($Path) -or ($IsWindows -and $Path -match '^[\\/]{2}') -or
+        ($IsWindows -and [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Path)).DriveType -eq 'Network')) {
+        throw 'Select an absolute path on a local filesystem.'
+    }
+}
+
 function Resolve-WorkbenchInstallationState {
     param([Parameter(Mandatory)][string]$WorkbenchRoot, [string]$RequestedDirectory)
 
@@ -9,12 +16,10 @@ function Resolve-WorkbenchInstallationState {
 
     $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
     try {
-        if (-not [IO.Path]::IsPathFullyQualified($configured) -or ($IsWindows -and $configured -match '^[\\/]{2}')) {
-            throw 'Non-local or relative installation path.'
-        }
+        Assert-WorkbenchLocalPath $configured
         $directory = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($configured))
         $volumeRoot = [IO.Path]::GetPathRoot($directory)
-        if ($directory.Equals($volumeRoot, $comparison) -or ($IsWindows -and [IO.DriveInfo]::new($volumeRoot).DriveType -eq 'Network')) {
+        if ($directory.Equals($volumeRoot, $comparison)) {
             throw 'Unsupported installation volume.'
         }
         $checkout = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($WorkbenchRoot))

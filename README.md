@@ -121,6 +121,8 @@ A [standalone operations bundle](docs/operations-bundle.md) packages the offline
 reporting commands and their runtime libraries for deployment.
 A [local installation backup](docs/installation-state.md#back-up-installation-state)
 preserves state and verifies the copy against a retained manifest hash.
+A [restore exercise](docs/installation-state.md#restore-into-a-separate-installation)
+reopens the copied verification and publication history in a separate installation.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

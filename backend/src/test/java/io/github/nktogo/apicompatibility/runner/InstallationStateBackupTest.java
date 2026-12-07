@@ -85,6 +85,45 @@ class InstallationStateBackupTest {
         assertFalse(Files.exists(backup.resolve("state/credential.pem")));
     }
 
+    @Test void restoresVerifiedStateAndKeepsTheOriginalAndBackupIndependent() throws Exception {
+        Path receipt = Files.writeString(state.resolve("result.json"), "recorded");
+        Files.writeString(state.resolve("started.json.pending"), "unfinished record");
+        var saved = InstallationStateBackup.create(state, checkout, backup, null);
+        Path destination = root.resolve("new installation");
+
+        var restored = InstallationStateBackup.restore(backup, checkout, destination, state, saved.manifestSha256());
+        assertEquals("RESTORED", restored.status());
+        assertEquals(saved.manifestSha256(), restored.manifestSha256());
+        assertEquals(saved.logicalBytes(), restored.logicalBytes());
+        Path restoredState = destination.resolve("state");
+        assertFalse(Files.exists(destination.resolve("state.pending")));
+        assertEquals("unfinished record", Files.readString(restoredState.resolve("started.json.pending")));
+        assertEquals("VERIFIED", InstallationStateBackup.verify(destination, saved.manifestSha256()).status());
+        if (Files.getFileStore(root).supportsFileAttributeView("posix")) {
+            assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(restoredState));
+        }
+
+        assertThrows(IOException.class, () -> InstallationStateBackup.restore(backup, checkout, destination, state, saved.manifestSha256()));
+        Files.writeString(restoredState.resolve("result.json"), "changed");
+        assertEquals("recorded", Files.readString(receipt));
+        assertEquals("VERIFIED", InstallationStateBackup.verify(backup, saved.manifestSha256()).status());
+    }
+
+    @Test void invalidBackupsAndOverlappingPathsLeaveNoRestoredState() throws Exception {
+        Files.writeString(state.resolve("result.json"), "abc");
+        var saved = InstallationStateBackup.create(state, checkout, backup, null);
+        Path destination = root.resolve("new installation");
+        assertThrows(IllegalArgumentException.class, () -> InstallationStateBackup.restore(backup, checkout, destination, null, "0".repeat(64)));
+        assertFalse(Files.exists(destination));
+        for (Path overlapping : new Path[]{state.resolve("new"), backup.resolve("new"), checkout.resolve("new")}) {
+            assertThrows(IllegalArgumentException.class, () -> InstallationStateBackup.restore(backup, checkout, overlapping, state, saved.manifestSha256()));
+            assertFalse(Files.exists(overlapping));
+        }
+        Files.writeString(backup.resolve("state/result.json"), "changed backup");
+        assertThrows(IllegalArgumentException.class, () -> InstallationStateBackup.restore(backup, checkout, destination, null, saved.manifestSha256()));
+        assertFalse(Files.exists(destination));
+    }
+
     @Test @EnabledOnOs(OS.LINUX) void refusesLinksToOtherInstallationData() throws Exception {
         Path outside = Files.writeString(root.resolve("outside"), "unrelated");
         Files.createSymbolicLink(state.resolve("receipt.json"), outside);

@@ -657,6 +657,8 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    operator tools on Windows and Linux with a separate installation directory.
    The [installation backup command](installation-state.md#back-up-installation-state)
    captures idle state and verifies the copied files offline.
+   The [isolated restore exercise](installation-state.md#restore-into-a-separate-installation)
+   verifies the backup and reopens its recorded verification and publication history.
 4. Document installation, updates and incident handling.
 5. Publish an approved case gallery and complete an external installation trial.
 

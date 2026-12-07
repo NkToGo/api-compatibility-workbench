@@ -660,6 +660,8 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    The [isolated restore exercise](installation-state.md#restore-into-a-separate-installation)
    verifies the backup and reopens its recorded verification and publication history.
 4. Document installation, updates and incident handling.
+   The [operator runbook](operator-runbook.md) covers installation checks,
+   updates and rollback, and recovery of incomplete work.
 5. Publish an approved case gallery and complete an external installation trial.
 
 Acceptance: a supported external installation works, operational procedures have

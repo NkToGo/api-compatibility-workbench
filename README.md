@@ -481,6 +481,7 @@ Keep both directories on a trusted local filesystem and preserve them together.
 
 ## Documentation
 
+- [Install, update and operate the workbench](docs/operator-runbook.md)
 - [Product scope and boundaries](docs/product.md)
 - [Install the offline operations bundle](docs/operations-bundle.md)
 - [Compatibility and evidence contract](docs/compatibility-contract.md)

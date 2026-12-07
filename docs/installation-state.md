@@ -3,6 +3,7 @@
 The subscription repair workflow can use one state directory configured by the
 host operator. Verification, recovery, branch checks, approval, draft publication,
 status and evidence export then read their records from the same installation.
+For installation, updates and incident handling, see the [operator runbook](operator-runbook.md).
 
 ## Choose a data directory
 

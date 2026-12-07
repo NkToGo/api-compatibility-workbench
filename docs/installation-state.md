@@ -108,6 +108,46 @@ two temporary identities and synthetic files to verify actual access. Each can
 use its own state and key, and the kernel denies reads and writes to the other's
 records and key files.
 
+## Back up installation state
+
+After building the backend, stop the installation's writers and use its explicit
+`WORKBENCH_INSTALLATION_STATE_DIRECTORY`. Select a new absolute backup directory
+under an existing physical parent on a trusted local filesystem. Keep the
+backup outside both the source checkout and the installation state tree.
+
+```powershell
+$receipt = ./scripts/Backup-InstallationState.ps1 -BackupDirectory $backupPath | ConvertFrom-Json
+```
+
+The command copies the selected tree into `state/` in the backup directory.
+It preserves file contents, file write times, empty directories, and retained
+incomplete journals. It compares inventories of the source and copy, checks the
+source again, and publishes `manifest.json` only after those checks succeed.
+Keep the returned `manifestSha256` separately from the backup.
+The inventory supports up to 100,000 entries, 32 path levels, and 32 GiB of
+logical file bytes. A linked or unsupported entry stops creation.
+
+Keep credentials outside the installation tree. The backup refuses a configured
+GitHub App key in the selected tree and rejects common credential file names.
+Backups can contain private workbench evidence. Use an access-controlled
+backup parent and apply your storage encryption and retention policy there.
+On POSIX filesystems the command creates the backup root with owner-only
+permissions. On Windows the backup inherits the parent directory's access controls.
+Access controls, credentials, external exports and Git objects need their own
+backup arrangements.
+
+Run offline verification against the recorded digest:
+
+```powershell
+./scripts/Backup-InstallationState.ps1 -BackupDirectory $backupPath -VerifyManifestSha256 $receipt.manifestSha256
+```
+
+Verification checks the retained manifest and rebuilds the inventory from the
+copied files without opening the live installation. An interrupted or rejected
+copy can leave a partial directory without a complete manifest. Use a new
+destination for a retry. The command checks a quiescent copy and requires the
+operator to keep writers stopped throughout capture.
+
 ## Inventory retained verification and publication records
 
 Set `WORKBENCH_INSTALLATION_STATE_DIRECTORY` to the installation you want to

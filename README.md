@@ -119,6 +119,8 @@ An [installation alert check](docs/installation-state.md#check-operational-alert
 flags scan gaps, unresolved publications and operator-selected thresholds.
 A [standalone operations bundle](docs/operations-bundle.md) packages the offline
 reporting commands and their runtime libraries for deployment.
+A [local installation backup](docs/installation-state.md#back-up-installation-state)
+preserves state and verifies the copy against a retained manifest hash.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded

@@ -655,6 +655,8 @@ selected GitHub installation, including the synthetic rollout and evidence expor
 3. Complete deployment automation, backups and restoration exercises.
    The [operations bundle](operations-bundle.md) packages and verifies offline
    operator tools on Windows and Linux with a separate installation directory.
+   The [installation backup command](installation-state.md#back-up-installation-state)
+   captures idle state and verifies the copied files offline.
 4. Document installation, updates and incident handling.
 5. Publish an approved case gallery and complete an external installation trial.
 

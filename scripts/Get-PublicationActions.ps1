@@ -5,15 +5,12 @@ param()
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . (Join-Path $PSScriptRoot 'WorkbenchInstallationState.ps1')
+. (Join-Path $PSScriptRoot 'WorkbenchOperationsClasspath.ps1')
 if ($null -eq [Environment]::GetEnvironmentVariable('WORKBENCH_INSTALLATION_STATE_DIRECTORY')) {
     throw 'Configure WORKBENCH_INSTALLATION_STATE_DIRECTORY before reporting publication actions.'
 }
 $state = Resolve-WorkbenchInstallationState -WorkbenchRoot $root
-$classes = Join-Path $root 'backend/target/classes'
-$libraries = Join-Path $root 'backend/target/dependency/*'
-if (-not (Test-Path -LiteralPath (Join-Path $classes 'io/github/nktogo/apicompatibility/github/PublicationActionReport.class'))) {
-    throw 'Build the backend before reporting publication actions.'
-}
-$classpath = $classes + [IO.Path]::PathSeparator + $libraries
-& java '-cp' $classpath 'io.github.nktogo.apicompatibility.github.PublicationActionReport' $state
+$main = 'io.github.nktogo.apicompatibility.github.PublicationActionReport'
+$classpath = Resolve-WorkbenchOperationsClasspath $root $main
+& java '-cp' $classpath $main $state
 if ($LASTEXITCODE -ne 0) { throw 'Publication action report did not complete.' }

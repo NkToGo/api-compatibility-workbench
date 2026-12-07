@@ -117,6 +117,8 @@ An [installation metrics snapshot](docs/installation-state.md#summarize-operatio
 counts retained verification markers and publication outcomes with scan coverage.
 An [installation alert check](docs/installation-state.md#check-operational-alerts)
 flags scan gaps, unresolved publications and operator-selected thresholds.
+A [standalone operations bundle](docs/operations-bundle.md) packages the offline
+reporting commands and their runtime libraries for deployment.
 
 The case can also run inside a constrained Linux container, including consumer
 compilation. The host controller enforces a fixed execution policy, captures bounded
@@ -476,6 +478,7 @@ Keep both directories on a trusted local filesystem and preserve them together.
 ## Documentation
 
 - [Product scope and boundaries](docs/product.md)
+- [Install the offline operations bundle](docs/operations-bundle.md)
 - [Compatibility and evidence contract](docs/compatibility-contract.md)
 - [Stripe customer-sources case](cases/stripe-customer-sources-2020-08-27/README.md)
 - [Local case execution and evidence](docs/stripe-case-runner.md)

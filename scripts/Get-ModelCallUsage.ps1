@@ -7,13 +7,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$target = Join-Path $root 'backend/target'
-$classes = Join-Path $target 'classes'
-if (-not (Test-Path -LiteralPath (Join-Path $classes 'io/github/nktogo/apicompatibility/runner/ModelCallUsage.class'))) {
-    throw 'Build the backend before scanning model usage.'
-}
-$classpath = $classes + [IO.Path]::PathSeparator + (Join-Path $target 'dependency/*')
+. (Join-Path $PSScriptRoot 'WorkbenchOperationsClasspath.ps1')
+$main = 'io.github.nktogo.apicompatibility.runner.ModelCallUsage'
+$classpath = Resolve-WorkbenchOperationsClasspath $root $main
 $scanArguments = @($BrokerDirectory)
 if ($PSBoundParameters.ContainsKey('RateCard')) { $scanArguments += $RateCard }
-& java '-cp' $classpath 'io.github.nktogo.apicompatibility.runner.ModelCallUsage' @scanArguments
+& java '-cp' $classpath $main @scanArguments
 if ($LASTEXITCODE -ne 0) { throw 'Model usage scan did not complete.' }

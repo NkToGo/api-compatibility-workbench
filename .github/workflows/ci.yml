@@ -54,6 +54,14 @@ jobs:
       - name: Verify publication-aware retention review
         shell: pwsh
         run: ./scripts/Test-PublicationRetentionReview.ps1
+      - name: Package and verify offline operations bundle
+        shell: pwsh
+        run: |
+          $archive = Join-Path $PWD.Path 'backend/target/workbench-operations.zip'
+          $bundle = ./scripts/New-WorkbenchOperationsBundle.ps1 -OutputPath $archive | ConvertFrom-Json
+          ./scripts/Test-WorkbenchOperationsBundle.ps1 -ArchivePath $archive -ExpectedSha256 $bundle.archiveSha256
+          if ($LASTEXITCODE -ne 0) { throw 'Operations bundle verification failed.' }
+          ($bundle.archiveSha256 + '  workbench-operations.zip') | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
       - name: Verify versioned invoice Maven projects
         shell: pwsh
         run: |
@@ -189,4 +197,13 @@ jobs:
             backend/target/invoice-boundary-tests/
             backend/target/invoice-case-tests/
           if-no-files-found: warn
+          retention-days: 14
+      - name: Retain verified operations bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: workbench-operations-${{ matrix.os }}
+          path: |
+            backend/target/workbench-operations.zip
+            backend/target/workbench-operations.zip.sha256
+          if-no-files-found: error
           retention-days: 14

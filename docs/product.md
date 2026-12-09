@@ -115,6 +115,7 @@ bounded repair/evidence-availability exercise. The [Milestone 4 status](mileston
 keeps useful-coordination acceptance separate from implemented orchestration.
 
 The [public case gallery](case-gallery.md) includes recorded results and commands
-to repeat each synthetic case. The [release roadmap](roadmap.md#milestone-6--release-and-operate)
-tracks installation and operational acceptance, including the pending external
-installation trial.
+to repeat each synthetic case. The [installation trial](installation-trial.md)
+records the offline operation checks from downloaded Windows and Linux bundles.
+The [operator runbook](operator-runbook.md) covers supported installation paths,
+updates and incident handling.

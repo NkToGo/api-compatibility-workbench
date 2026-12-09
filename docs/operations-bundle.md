@@ -2,18 +2,29 @@
 
 The bundle runs offline checks against a selected installation or model broker
 journal. It includes the operator scripts and Java libraries. Install Java 21
-and PowerShell 7 on the host. The permission preflight uses GNU Coreutils and
-an unprivileged Linux service account.
+and PowerShell 7 on the host. On Linux, check that `pwsh -NoProfile` starts
+before installing the bundle. A standalone PowerShell archive needs the native
+libraries for its distribution, including ICU. See the
+[PowerShell installation instructions for Linux](https://learn.microsoft.com/en-us/powershell/scripting/installing-powershell-on-linux).
+The permission preflight uses GNU Coreutils and an unprivileged Linux
+service account.
 
 ## Install and run
 
-Compare the ZIP's SHA-256 with the checksum supplied by the bundle producer.
-PowerShell can compute it with `Get-FileHash -Algorithm SHA256`. Extract the
-verified archive into a new trusted directory and run commands from that
-directory. Choose an existing absolute, physical state directory outside the
-bundle directory. Set `WORKBENCH_INSTALLATION_STATE_DIRECTORY` to that path.
-Keep the state directory under the operator's control and run scans while its
-writers are idle.
+For a CI-built bundle, sign into GitHub and open a successful Verify run for the
+source revision you want. Download `workbench-operations-windows-latest` or
+`workbench-operations-ubuntu-24.04` from the run's Artifacts section. The artifact
+contains `workbench-operations.zip` and `workbench-operations.zip.sha256`. The
+workflow retains artifacts for 14 days. After expiry you can build the bundle
+from the reviewed revision. See
+[downloading workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+
+Compare the inner ZIP's SHA-256 with the supplied checksum. PowerShell can
+compute it with `Get-FileHash -Algorithm SHA256`. Extract the verified ZIP into
+a new trusted directory and run commands from that directory. Choose an
+existing absolute, physical state directory outside the bundle directory. Set
+`WORKBENCH_INSTALLATION_STATE_DIRECTORY` to that path. Keep the state directory
+under the operator's control and run scans while its writers are idle.
 
 ```powershell
 ./scripts/Get-InstallationMetrics.ps1
@@ -40,7 +51,8 @@ The bundled tools also support:
 The bundle covers read-only operation reports. Running migrations, protected
 workers, draft publication, and data retention actions uses the source
 distribution. Provision installation records, credentials and any rate cards
-separately.
+separately. See the [installation trial](installation-trial.md) for results from
+the downloaded Windows and Linux bundles.
 
 ## Build from a source checkout
 

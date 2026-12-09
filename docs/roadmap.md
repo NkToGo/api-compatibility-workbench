@@ -664,8 +664,12 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    updates and rollback, and recovery of incomplete work.
 5. Publish an approved case gallery and complete an external installation trial.
    The [public case gallery](case-gallery.md) documents recorded results and
-   commands to reproduce the synthetic checks locally. The external installation
-   trial remains pending.
+   commands to reproduce the synthetic checks locally. The
+   [installation trial](installation-trial.md) verified downloads from a
+   successful CI run and exercised both bundles outside the source checkout.
 
-Acceptance: a supported external installation works, operational procedures have
-been exercised and product limitations are visible.
+Milestone 6 acceptance is complete for the supported local workflows. The
+installation trial verifies the offline operations bundle. The
+[selected installation exercise](milestone-5-status.md#selected-installation-exercise)
+records the scoped source workflow, and the operator runbook covers its operating
+limits. The [Milestone 4 usefulness criterion](milestone-4-status.md) remains open.

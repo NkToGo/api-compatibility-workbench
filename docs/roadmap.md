@@ -663,6 +663,9 @@ selected GitHub installation, including the synthetic rollout and evidence expor
    The [operator runbook](operator-runbook.md) covers installation checks,
    updates and rollback, and recovery of incomplete work.
 5. Publish an approved case gallery and complete an external installation trial.
+   The [public case gallery](case-gallery.md) documents recorded results and
+   commands to reproduce the synthetic checks locally. The external installation
+   trial remains pending.
 
 Acceptance: a supported external installation works, operational procedures have
 been exercised and product limitations are visible.

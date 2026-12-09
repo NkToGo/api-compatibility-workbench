@@ -55,12 +55,12 @@ prefers initial diagnostics with mandatory review when supplied conditions match
 Useful-coordination acceptance remains open.
 Agent assertions cannot become test results merely because they conform to a schema.
 
-A separately identified [invoice identity workload](../cases/stripe-invoice-subscription-2025-03-31/README.md)
-defines a shared paid-renewal policy for planned webhook and reconciliation consumers.
-Its schema change is grounded in provider and Java sample sources; the topology
-and business oracle are authored. This is a contract, not an executable case or a
-measured team advantage. Joint effects and supported conclusions must be compared
-against all simpler arms before useful-coordination acceptance can be claimed.
+The [invoice identity workload](../cases/stripe-invoice-subscription-2025-03-31/README.md)
+uses an authored paid-renewal policy for webhook and reconciliation consumers.
+The [protected case runner](invoice-case-coverage.md) executes registered deliveries
+and fault controls and replays retained effects across registered arrival orders.
+The [recorded agent comparison](invoice-campaign-results.md) leaves
+useful-coordination acceptance open.
 
 ## Current and planned system boundaries
 
@@ -114,6 +114,7 @@ The [Milestone 3 acceptance checklist](milestone-3-acceptance.md) records the co
 bounded repair/evidence-availability exercise. The [Milestone 4 status](milestone-4-status.md)
 keeps useful-coordination acceptance separate from implemented orchestration.
 
-The full release should include an installable application, documented operations,
-cost and execution visibility, recoverable campaigns and a public gallery of
-approved cases with recorded and live execution clearly distinguished.
+The [public case gallery](case-gallery.md) includes recorded results and commands
+to repeat each synthetic case. The [release roadmap](roadmap.md#milestone-6--release-and-operate)
+tracks installation and operational acceptance, including the pending external
+installation trial.

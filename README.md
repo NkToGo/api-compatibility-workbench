@@ -5,6 +5,9 @@ configuration and expected behavior. The workbench is being developed to help
 maintainers investigate affected integrations, prepare repairs and review what
 was actually verified before deploying a change.
 
+The [case gallery](docs/case-gallery.md) shows what the workbench has verified
+and how to repeat each synthetic case locally.
+
 ## Current status
 
 The first component is a Java domain library for comparing recorded behavioral

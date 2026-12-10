@@ -1,17 +1,18 @@
 # API Compatibility Workbench
 
-See what breaks when an API changes and check whether a repair fixes it.
+See what breaks when an integration changes and check whether a fix works.
 
 **[Try the interactive walkthrough](https://api-compatibility-workbench.handycove32768.chatgpt.site/)**
 
-After a Stripe update, the main plan and its add-on can have different renewal
-dates. Try different fixes and see which of eight recorded checks pass.
+Choose from five cases across Stripe, Slack, GitHub, Shopify and Google Drive.
+Try a fix and see which checks pass. The walkthrough uses recorded Stripe checks
+and four simulations based on documented platform changes.
 
 [Case gallery](docs/case-gallery.md) · [Build and test](#build-and-test) · [Operator guide](docs/operator-runbook.md)
 
 ## What it does
 
-1. **Find what broke.** Run the same checks before and after the API update.
+1. **Find what broke.** Run the same checks before and after the change.
 2. **Check a repair.** Rerun the checks against a proposed fix. Optional agents
    can investigate failures and suggest changes.
 3. **Review the evidence.** See what passed, what failed, and what still needs

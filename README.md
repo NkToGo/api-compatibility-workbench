@@ -24,8 +24,8 @@ See [product scope and limits](docs/product.md) and the
 [implementation notes](docs/implementation-notes.md) for technical details.
 
 <picture>
-  <source media="(max-width: 640px)" srcset="docs/renewal-date-checks-mobile.svg">
-  <img src="docs/renewal-date-checks.svg" alt="Renewal date example. All eight checks passed before the update, four failed after it, and all eight passed again after the fix.">
+  <source media="(max-width: 640px)" srcset="docs/workbench-comparison-mobile.svg">
+  <img src="docs/workbench-comparison.svg" alt="If an update breaks a feature, customers may notice first. With Workbench, your team can catch the error and test a fix before release.">
 </picture>
 
 ## Build and test

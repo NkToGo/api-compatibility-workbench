@@ -2,11 +2,14 @@
 
 See what breaks when an integration changes and check whether a fix works.
 
-**[Try the interactive walkthrough](https://api-compatibility-workbench.handycove32768.chatgpt.site/)**
+> [!TIP]
+> [![Try it yourself Interactive Demo](docs/interactive-demo.svg)](https://api-compatibility-workbench.handycove32768.chatgpt.site/)
+>
+> **5 interactive cases · No&nbsp;installation · No&nbsp;sign-in**<br>
+> Choose a case, try a fix and see which checks pass.
 
-Choose from five cases across Stripe, Slack, GitHub, Shopify and Google Drive.
-Try a fix and see which checks pass. The walkthrough uses recorded Stripe checks
-and four simulations based on documented platform changes.
+The demo uses recorded Stripe checks and four simulations based on documented
+changes to Slack, GitHub, Shopify and Google Drive.
 
 [Case gallery](docs/case-gallery.md) · [Build and test](#build-and-test) · [Operator guide](docs/operator-runbook.md)
 

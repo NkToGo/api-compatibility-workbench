@@ -8,7 +8,37 @@ permissions:
   contents: read
 
 jobs:
+  documentation:
+    name: Documentation and verification scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select verification for the complete change
+        id: scope
+        if: github.event_name == 'pull_request' || (github.ref_type == 'branch' && !github.event.deleted)
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          $scope = ./scripts/Get-VerificationScope.ps1 -Base $env:BASE_SHA
+          Write-Host "Verification scope: $scope"
+          "scope=$scope" >> $env:GITHUB_OUTPUT
+      - name: Test documentation checks and routing
+        shell: pwsh
+        run: ./scripts/Test-DocumentationChecks.ps1
+      - name: Verify Markdown, local links and illustrations
+        shell: pwsh
+        run: ./scripts/Verify-Documentation.ps1
+
   backend:
+    needs: documentation
+    if: ${{ !cancelled() && needs.documentation.outputs.scope != 'docs' }}
     name: Java domain (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 75 || 50 }}

@@ -2,9 +2,8 @@
 
 Use JDK 21 and the repository's Maven Wrapper. The commands in `README.md` compile
 the library with warnings treated as errors, run its tests and package the JAR.
-GitHub Actions is configured to run the same checks on Windows and Linux.
-The job deadline is 60 minutes on Windows and 25 minutes on Linux; reaching a
-deadline leaves verification incomplete rather than accepting partial results.
+Full verification runs on Windows and Linux. The job deadlines are 75 minutes
+on Windows and 50 minutes on Linux. A timeout leaves verification incomplete.
 Prepare the pinned historical SDK cache as described there before running the
 full test suite. The case runner's service doubles and generated source assembly
 are documented in `docs/stripe-case-runner.md`.
@@ -15,6 +14,28 @@ Keep changes cohesive and independently reviewable. Include relevant tests and
 documentation, and describe validation results and known limitations. For an
 interactive feature, exercise the actual workflow as well as automated checks.
 Investigate failing checks before submitting a change.
+
+### Documentation checks
+
+GitHub Actions checks documentation on pushes and pull requests. Run the same
+offline checks from the repository root with PowerShell 7 and Git. Stage new
+files first so Git includes them in the list of tracked files.
+
+```powershell
+./scripts/Test-DocumentationChecks.ps1
+./scripts/Verify-Documentation.ps1
+```
+
+The checks render Markdown, look for titles, check local file links, heading
+anchors and image references, and parse SVG files. Check external destinations
+and visual layout separately.
+
+The Java and container jobs are skipped only when every changed path matches
+the [documentation list](scripts/Get-VerificationScope.ps1). This covers the
+root README and contribution guide, seven selected guides and SVG, PNG, WebP
+and JPG files directly under `docs/`. Both sides of a rename count. A change
+outside the list, an empty comparison or an unavailable base keeps full
+verification. Documentation-only runs do not produce release bundles.
 
 ## Evidence-sensitive changes
 

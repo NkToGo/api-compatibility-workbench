@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1020" height="388" viewBox="0 0 1020 388" role="img" aria-labelledby="title description">
+  <title id="title">Checking renewal dates before and after an update</title>
+  <desc id="description">In the subscription example, all eight checks passed before the update.
+    Four failed after the update. Matching the main plan by ID made all eight pass again.</desc>
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#f0f7ff"/>
+      <stop offset="1" stop-color="#b9d8f6"/>
+    </linearGradient>
+    <g id="calendar">
+      <rect x="-49" y="-40" width="98" height="84" rx="13" fill="#466586"/>
+      <rect x="-49" y="-45" width="98" height="84" rx="13" fill="url(#paper)"/>
+      <path d="M-49-20v-12a13 13 0 0 1 13-13h72a13 13 0 0 1 13 13v12Z" fill="#74b4ee"/>
+      <path d="M-26-52v17M26-52v17" stroke="#1b3958" stroke-linecap="round" stroke-width="9"/>
+      <path d="M-26-52v15M26-52v15" stroke="#cbe5fd" stroke-linecap="round" stroke-width="5"/>
+    </g>
+    <g id="found">
+      <use xlink:href="#calendar"/>
+      <path d="M-30-4h5m13 0h5M6-4h5m13 0h5M-30 15h5m13 0h5M6 15h5"
+            fill="none" stroke="#58789b" stroke-width="9" stroke-linecap="round"/>
+      <rect x="-19" y="6" width="19" height="18" rx="5" fill="#225892"/>
+      <circle cx="43" cy="30" r="25" fill="#3ea66c" stroke="#111827" stroke-width="5"/>
+      <path d="m32 30 7 7 14-15" fill="none" stroke="#081e19" stroke-width="5"
+            stroke-linejoin="round" stroke-linecap="round"/>
+    </g>
+    <g id="missing">
+      <use xlink:href="#calendar"/>
+      <path d="M-12 0C-12-13 12-13 12 0c0 8-12 7-12 15M0 26v.1"
+            fill="none" stroke="#254b77" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="43" cy="30" r="25" fill="#cb3a47" stroke="#111827" stroke-width="5"/>
+      <path d="m35 22 16 16m0-16L35 38" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <path id="arrow" d="M-60 0H60M46-13 60 0 46 13" fill="none" stroke="#8cc4f4"
+          stroke-linejoin="round" stroke-linecap="round" stroke-width="4"/>
+    <path id="four" d="M0 0h18m13 0h18m13 0h18m13 0h18" stroke-width="8" stroke-linecap="round"/>
+    <g id="passed">
+      <use xlink:href="#found"/>
+      <use xlink:href="#four" x="-117.5" y="195" stroke="#3ea66c"/>
+      <use xlink:href="#four" x="6.5" y="195" stroke="#3ea66c"/>
+      <text y="159" fill="#a5e1ba">8 checks passed</text>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="1018" height="386" rx="22" fill="#111827" stroke="#394962" stroke-width="2"/>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif"
+     text-anchor="middle" font-size="34" font-weight="700" fill="#e4ebf6">
+    <text x="510" y="58" fill="#8cc4f4" font-size="38">Will customers see the right renewal date?</text>
+    <use xlink:href="#arrow" x="358" y="152"/>
+    <use xlink:href="#arrow" x="678" y="152"/>
+    <g transform="translate(190 152)">
+      <text y="109" font-size="31" font-weight="500">Before the update</text>
+      <use xlink:href="#passed"/>
+    </g>
+    <g transform="translate(510 152)">
+      <text y="109" font-size="31" font-weight="500">After the update</text>
+      <use xlink:href="#missing"/>
+      <use xlink:href="#four" x="-117.5" y="195" stroke="#cb3a47"/>
+      <use xlink:href="#four" x="6.5" y="195" stroke="#3ea66c"/>
+      <text y="159" fill="#ffb1b8">4 checks failed</text>
+    </g>
+    <g transform="translate(830 152)">
+      <text y="109" font-size="31" font-weight="500">With the fix</text>
+      <use xlink:href="#passed"/>
+    </g>
+  </g>
+</svg>
